@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 
@@ -49,24 +49,28 @@ const renderModal = (unmetCsvExport?: VictoriaLogsRequirement) => {
   return { onClose };
 };
 
-const downloadLink = () => screen.getByRole('link', { name: 'Download' });
-
-const downloadParams = () => {
-  const href = downloadLink().getAttribute('href') ?? '';
-  return new URLSearchParams(href.split('?')[1]);
+const downloadForm = (): HTMLFormElement => {
+  const form = screen.getByRole('button', { name: 'Download' }).closest('form');
+  if (!form) {
+    throw new Error('the Download button is not in a form');
+  }
+  return form;
 };
+
+const downloadFields = () => new FormData(downloadForm());
 
 describe('ExportLogsModal', () => {
   afterEach(() => {
     jest.restoreAllMocks();
   });
 
-  it('links to the export of the resolved query in JSON lines', () => {
+  it('posts the export of the resolved query in JSON lines to a new tab', () => {
     renderModal();
 
-    expect(downloadLink().getAttribute('href')).toContain('api/datasources/uid/vl-uid/resources/export/logs?');
-    expect(Object.fromEntries(downloadParams())).toEqual({
-      orgId: '3',
+    expect(downloadForm()).toHaveAttribute('action', 'api/datasources/uid/vl-uid/resources/export/logs?orgId=3');
+    expect(downloadForm()).toHaveAttribute('method', 'post');
+    expect(downloadForm()).toHaveAttribute('target', '_blank');
+    expect(Object.fromEntries(downloadFields())).toEqual({
       query: 'app:nginx',
       start: String(START_MS),
       end: String(END_MS),
@@ -74,8 +78,6 @@ describe('ExportLogsModal', () => {
       extra_filters: '{"level":"error"}',
       extra_stream_filters: '{app="nginx"}',
     });
-    expect(downloadLink()).toHaveAttribute('target', '_blank');
-    expect(downloadLink()).not.toHaveAttribute('download');
   });
 
   it('shows the resolved query and its filters', () => {
@@ -86,12 +88,12 @@ describe('ExportLogsModal', () => {
     expect(screen.getByText('{app="nginx"}')).toBeInTheDocument();
   });
 
-  it('switches the link to CSV', async () => {
+  it('switches the export to CSV', async () => {
     renderModal();
 
     await userEvent.click(screen.getByRole('radio', { name: 'CSV' }));
 
-    expect(downloadParams().get('format')).toBe('csv');
+    expect(downloadFields().get('format')).toBe('csv');
   });
 
   it('disables CSV for a VictoriaLogs that does not support it', () => {
@@ -115,8 +117,16 @@ describe('ExportLogsModal', () => {
 
     rerender(modalWith(laterRange));
 
-    expect(downloadParams().get('start')).toBe(String(START_MS));
-    expect(downloadParams().get('end')).toBe(String(END_MS));
+    expect(downloadFields().get('start')).toBe(String(START_MS));
+    expect(downloadFields().get('end')).toBe(String(END_MS));
+  });
+
+  it('closes after the submit', async () => {
+    const { onClose } = renderModal();
+
+    fireEvent.submit(downloadForm());
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
   it('closes on cancel', async () => {

@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react';
 
 import { PanelData, TimeRange } from '@grafana/data';
 import { config } from '@grafana/runtime';
-import { Alert, Button, Field, LinkButton, Modal, RadioButtonGroup, Stack } from '@grafana/ui';
+import { Alert, Button, Field, Modal, RadioButtonGroup, Stack } from '@grafana/ui';
 
 import { VictoriaLogsDatasource } from '../../../datasource';
 import { Query } from '../../../types';
@@ -12,7 +12,7 @@ import { ReadOnlyField } from './ReadOnlyField';
 import { DEFAULT_EXPORT_FORMAT, FORMAT_OPTIONS } from './constants';
 import { resolveExportQuery } from './exportQuery';
 import { resolveExportRange } from './exportRange';
-import { buildExportUrl } from './exportUrl';
+import { buildExportRequest } from './exportRequest';
 import { ExportFormat } from './types';
 import { useUnmetCsvExport } from './useUnmetCsvExport';
 
@@ -37,7 +37,7 @@ export const ExportLogsModal: React.FC<Props> = ({ datasource, query, panelData,
   const unmetCsvExport = useUnmetCsvExport(datasource);
   const exportQuery = useMemo(() => resolveExportQuery(datasource, query, panelData), [datasource, query, panelData]);
 
-  const exportUrl = buildExportUrl({
+  const exportRequest = buildExportRequest({
     datasourceUid: datasource.uid,
     orgId: config.bootData.user.orgId,
     exportQuery,
@@ -48,6 +48,8 @@ export const ExportLogsModal: React.FC<Props> = ({ datasource, query, panelData,
   const formatDescription = unmetCsvExport
     ? `The CSV format needs VictoriaLogs ${unmetCsvExport.minVersion} or newer.`
     : undefined;
+  // The browser cancels the submit of a form that left the document, so the modal closes after the submit event
+  const closeAfterSubmit = () => window.setTimeout(onClose);
 
   return (
     <Modal title='Download logs' isOpen onDismiss={onClose}>
@@ -70,20 +72,19 @@ export const ExportLogsModal: React.FC<Props> = ({ datasource, query, panelData,
           <ReadOnlyField label='Stream filters' value={exportQuery.extraStreamFilters} />
         )}
         {exportQuery.extraFilters && <ReadOnlyField label='Filters' value={exportQuery.extraFilters} />}
-        <Stack justifyContent='flex-end' gap={1}>
-          <Button variant='secondary' onClick={onClose}>
-            Cancel
-          </Button>
-          <LinkButton
-            variant='primary'
-            icon='download-alt'
-            href={exportUrl}
-            target='_blank'
-            onClick={onClose}
-          >
-            Download
-          </LinkButton>
-        </Stack>
+        <form method='post' action={exportRequest.action} target='_blank' onSubmit={closeAfterSubmit}>
+          {Object.entries(exportRequest.fields).map(([name, value]) => (
+            <input key={name} type='hidden' name={name} value={value} />
+          ))}
+          <Stack justifyContent='flex-end' gap={1}>
+            <Button variant='secondary' onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type='submit' variant='primary' icon='download-alt'>
+              Download
+            </Button>
+          </Stack>
+        </form>
       </Stack>
     </Modal>
   );

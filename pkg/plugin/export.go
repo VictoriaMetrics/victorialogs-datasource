@@ -74,7 +74,7 @@ func parseExportIntervalMs(values url.Values) (int64, error) {
 	return intervalMs, nil
 }
 
-// parseExportQuery reads the export from the query string of the resource call.
+// parseExportQuery reads the export from the form of the resource call.
 // It ignores the args it does not know, so a caller cannot set a limit or other VictoriaLogs args
 func parseExportQuery(values url.Values) (exportQuery, error) {
 	expr := strings.TrimSpace(values.Get("query"))
@@ -222,12 +222,16 @@ func setExportHeaders(header http.Header, upstream http.Header, fileName string)
 
 // VLExportLogs streams the full result of a logs query as a file
 func (d *Datasource) VLExportLogs(rw http.ResponseWriter, req *http.Request) {
-	if req.Method != http.MethodGet {
-		http.Error(rw, "the logs export supports the GET method only", http.StatusMethodNotAllowed)
+	if req.Method != http.MethodPost {
+		http.Error(rw, "the logs export supports the POST method only", http.StatusMethodNotAllowed)
 		return
 	}
 	ctx := httpclient.WithResponseLimit(req.Context(), exportResponseLimitBytes)
-	query, err := parseExportQuery(req.URL.Query())
+	if err := req.ParseForm(); err != nil {
+		writeError(rw, http.StatusBadRequest, fmt.Errorf("failed to parse the form of the logs export: %w", err))
+		return
+	}
+	query, err := parseExportQuery(req.PostForm)
 	if err != nil {
 		writeError(rw, http.StatusBadRequest, err)
 		return

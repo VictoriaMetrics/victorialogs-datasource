@@ -293,15 +293,21 @@ func exportPluginContext(datasourceURL, jsonData string) backend.PluginContext {
 	}
 }
 
-func callExportHandler(method, target string, pluginCtx backend.PluginContext) *httptest.ResponseRecorder {
+const exportFormContentType = "application/x-www-form-urlencoded"
+
+func callExportHandler(method, target, form string, pluginCtx backend.PluginContext) *httptest.ResponseRecorder {
 	ctx := backend.WithPluginContext(context.Background(), pluginCtx)
-	req := httptest.NewRequest(method, target, nil).WithContext(ctx)
+	req := httptest.NewRequest(method, target, strings.NewReader(form)).WithContext(ctx)
+	req.Header.Set("Content-Type", exportFormContentType)
 	rr := httptest.NewRecorder()
 	NewDatasource().VLExportLogs(rr, req)
 	return rr
 }
 
-const exportTarget = "/export/logs?query=error&start=1000&end=2000&format=csv&extra_filters=%7B%22level%22%3A%22error%22%7D"
+const (
+	exportTarget = "/export/logs"
+	exportForm   = "query=error&start=1000&end=2000&format=csv&extra_filters=%7B%22level%22%3A%22error%22%7D"
+)
 
 func TestVLExportLogs(t *testing.T) {
 	t.Run("proxies the response as an attachment", func(t *testing.T) {
@@ -314,7 +320,7 @@ func TestVLExportLogs(t *testing.T) {
 		defer upstream.Close()
 		jsonData := `{"httpMethod":"POST","customQueryParameters":"tenant=1","multitenancyHeaders":{"AccountID":"7","ProjectID":"9"}}`
 
-		rr := callExportHandler(http.MethodGet, exportTarget, exportPluginContext(upstream.URL, jsonData))
+		rr := callExportHandler(http.MethodPost, exportTarget, exportForm, exportPluginContext(upstream.URL, jsonData))
 
 		if rr.Code != http.StatusOK {
 			t.Fatalf("got status %d, body %s", rr.Code, rr.Body.String())
@@ -354,14 +360,21 @@ func TestVLExportLogs(t *testing.T) {
 	})
 
 	t.Run("rejects other methods", func(t *testing.T) {
-		rr := callExportHandler(http.MethodPost, exportTarget, exportPluginContext("http://127.0.0.1:1", `{}`))
+		rr := callExportHandler(http.MethodGet, exportTarget+"?"+exportForm, "", exportPluginContext("http://127.0.0.1:1", `{}`))
 		if rr.Code != http.StatusMethodNotAllowed {
 			t.Fatalf("got status %d, want %d", rr.Code, http.StatusMethodNotAllowed)
 		}
 	})
 
+	t.Run("ignores the args of the query string", func(t *testing.T) {
+		rr := callExportHandler(http.MethodPost, exportTarget+"?"+exportForm, "", exportPluginContext("http://127.0.0.1:1", `{}`))
+		if rr.Code != http.StatusBadRequest {
+			t.Fatalf("got status %d, want %d, body %s", rr.Code, http.StatusBadRequest, rr.Body.String())
+		}
+	})
+
 	t.Run("rejects an invalid query", func(t *testing.T) {
-		rr := callExportHandler(http.MethodGet, "/export/logs?query=error", exportPluginContext("http://127.0.0.1:1", `{}`))
+		rr := callExportHandler(http.MethodPost, exportTarget, "query=error", exportPluginContext("http://127.0.0.1:1", `{}`))
 		if rr.Code != http.StatusBadRequest {
 			t.Fatalf("got status %d, want %d, body %s", rr.Code, http.StatusBadRequest, rr.Body.String())
 		}
@@ -376,7 +389,7 @@ func TestVLExportLogs(t *testing.T) {
 		}))
 		defer upstream.Close()
 
-		rr := callExportHandler(http.MethodGet, exportTarget, exportPluginContext(upstream.URL, `{}`))
+		rr := callExportHandler(http.MethodPost, exportTarget, exportForm, exportPluginContext(upstream.URL, `{}`))
 
 		if rr.Code != http.StatusBadRequest {
 			t.Fatalf("got status %d, want %d, body %s", rr.Code, http.StatusBadRequest, rr.Body.String())
@@ -399,7 +412,7 @@ func TestVLExportLogs(t *testing.T) {
 		}))
 		defer upstream.Close()
 
-		rr := callExportHandler(http.MethodGet, exportTarget, exportPluginContext(upstream.URL, `{}`))
+		rr := callExportHandler(http.MethodPost, exportTarget, exportForm, exportPluginContext(upstream.URL, `{}`))
 
 		if rr.Code != http.StatusBadGateway {
 			t.Fatalf("got status %d, want %d, body %s", rr.Code, http.StatusBadGateway, rr.Body.String())
@@ -421,7 +434,7 @@ func TestVLExportLogs(t *testing.T) {
 		}))
 		defer upstream.Close()
 
-		rr := callExportHandler(http.MethodGet, exportTarget, exportPluginContext(upstream.URL, `{}`))
+		rr := callExportHandler(http.MethodPost, exportTarget, exportForm, exportPluginContext(upstream.URL, `{}`))
 
 		if rr.Body.String() != body {
 			t.Fatalf("got %d bytes, want %d", rr.Body.Len(), len(body))
@@ -441,7 +454,7 @@ func TestVLExportLogs(t *testing.T) {
 		}))
 		defer upstream.Close()
 
-		rr := callExportHandler(http.MethodGet, exportTarget, exportPluginContext(upstream.URL, `{}`))
+		rr := callExportHandler(http.MethodPost, exportTarget, exportForm, exportPluginContext(upstream.URL, `{}`))
 
 		if rr.Code != http.StatusBadGateway {
 			t.Fatalf("got status %d, want %d, body %s", rr.Code, http.StatusBadGateway, rr.Body.String())
@@ -465,7 +478,7 @@ func TestVLExportLogs(t *testing.T) {
 		}))
 		defer upstream.Close()
 
-		rr := callExportHandler(http.MethodGet, exportTarget, exportPluginContext(upstream.URL, `{}`))
+		rr := callExportHandler(http.MethodPost, exportTarget, exportForm, exportPluginContext(upstream.URL, `{}`))
 
 		if rr.Code != http.StatusOK {
 			t.Fatalf("got status %d, body %s", rr.Code, rr.Body.String())
@@ -495,9 +508,11 @@ func TestVLExportLogsStreamsThroughResourceAdapter(t *testing.T) {
 	})
 	req := &backend.CallResourceRequest{
 		PluginContext: exportPluginContext(upstream.URL, `{}`),
-		Method:        http.MethodGet,
+		Method:        http.MethodPost,
 		Path:          "export/logs",
 		URL:           strings.TrimPrefix(exportTarget, "/"),
+		Headers:       map[string][]string{"Content-Type": {exportFormContentType}},
+		Body:          []byte(exportForm),
 	}
 
 	if err := NewDatasource().CallResource(context.Background(), req, sender); err != nil {
