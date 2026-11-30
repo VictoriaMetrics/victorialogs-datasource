@@ -245,7 +245,7 @@ func (d *Datasource) VLExportLogs(rw http.ResponseWriter, req *http.Request) {
 	}
 	resp, err := di.openExport(ctx, reqURL)
 	if err != nil {
-		writeError(rw, http.StatusBadGateway, err)
+		writeError(rw, statusForFailedUpstreamRequest(err), err)
 		return
 	}
 	defer resp.Body.Close()
@@ -253,7 +253,7 @@ func (d *Datasource) VLExportLogs(rw http.ResponseWriter, req *http.Request) {
 	if resp.StatusCode != http.StatusOK {
 		statusErr := exportStatusError(resp)
 		d.logger.Error("VictoriaLogs rejected the logs export", "error", statusErr)
-		writeError(rw, upstreamErrorStatus(resp.StatusCode), statusErr)
+		writeError(rw, statusForUpstreamResponse(resp.StatusCode), statusErr)
 		return
 	}
 

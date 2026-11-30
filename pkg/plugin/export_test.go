@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -26,7 +28,7 @@ func TestExportFileName(t *testing.T) {
 	}
 }
 
-func TestUpstreamErrorStatus(t *testing.T) {
+func TestStatusForUpstreamResponse(t *testing.T) {
 	statuses := map[int]int{
 		http.StatusBadRequest:          http.StatusBadRequest,
 		http.StatusUnprocessableEntity: http.StatusUnprocessableEntity,
@@ -36,9 +38,20 @@ func TestUpstreamErrorStatus(t *testing.T) {
 		http.StatusServiceUnavailable:  http.StatusBadGateway,
 	}
 	for upstream, want := range statuses {
-		if got := upstreamErrorStatus(upstream); got != want {
+		if got := statusForUpstreamResponse(upstream); got != want {
 			t.Errorf("VictoriaLogs status %d: got %d, want %d", upstream, got, want)
 		}
+	}
+}
+
+func TestStatusForFailedUpstreamRequest(t *testing.T) {
+	timeoutErr := fmt.Errorf("failed to make http request: %w", context.DeadlineExceeded)
+	if got := statusForFailedUpstreamRequest(timeoutErr); got != http.StatusGatewayTimeout {
+		t.Errorf("timeout: got %d, want %d", got, http.StatusGatewayTimeout)
+	}
+	refusedErr := fmt.Errorf("failed to make http request: %w", syscall.ECONNREFUSED)
+	if got := statusForFailedUpstreamRequest(refusedErr); got != http.StatusBadGateway {
+		t.Errorf("connection refused: got %d, want %d", got, http.StatusBadGateway)
 	}
 }
 
