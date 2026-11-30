@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"path"
@@ -64,6 +65,7 @@ func NewDatasource() *Datasource {
 	mux.HandleFunc("/select/tenant_ids", ds.VLAPITenantIDs)
 	mux.HandleFunc("/vmui", ds.VMUIQuery)
 	mux.HandleFunc("/victorialogs/support", ds.VictoriaLogsSupportHandler)
+	mux.HandleFunc("/export/logs", ds.VLExportLogs)
 	ds.CallResourceHandler = httpadapter.New(mux)
 	return &ds
 }
@@ -578,7 +580,7 @@ func (d *Datasource) VLAPIQuery(rw http.ResponseWriter, req *http.Request) {
 	if err != nil {
 		if !isTrivialError(err) {
 			// Return unexpected error to the caller.
-			writeError(rw, http.StatusBadRequest, err)
+			writeError(rw, statusForFailedUpstreamRequest(err), err)
 			return
 		}
 
@@ -593,7 +595,7 @@ func (d *Datasource) VLAPIQuery(rw http.ResponseWriter, req *http.Request) {
 		// the connection. So we do a one more attempt in hope request will succeed.
 		resp, err = di.httpClient.Do(newReq)
 		if err != nil {
-			writeError(rw, http.StatusBadRequest, fmt.Errorf("failed to make http request: %w", err))
+			writeError(rw, statusForFailedUpstreamRequest(err), fmt.Errorf("failed to make http request: %w", err))
 			return
 		}
 	}
@@ -607,7 +609,7 @@ func (d *Datasource) VLAPIQuery(rw http.ResponseWriter, req *http.Request) {
 			return
 		}
 		d.logger.Error("VictoriaLogs returned error", "status", resp.StatusCode, "body", string(body))
-		writeError(rw, resp.StatusCode, fmt.Errorf("VictoriaLogs returned status %d: %s", resp.StatusCode, string(body)))
+		writeError(rw, statusForUpstreamResponse(resp.StatusCode), fmt.Errorf("VictoriaLogs returned status %d: %s", resp.StatusCode, string(body)))
 		return
 	}
 
@@ -660,14 +662,14 @@ func (d *Datasource) VLAPITenantIDs(rw http.ResponseWriter, req *http.Request) {
 	newReq.Header.Del(projectIDHeader)
 	resp, err := di.httpClient.Do(newReq)
 	if err != nil {
-		writeError(rw, http.StatusBadRequest, fmt.Errorf("failed to make http request: %w", err))
+		writeError(rw, statusForFailedUpstreamRequest(err), fmt.Errorf("failed to make http request: %w", err))
 		return
 	}
 	defer resp.Body.Close()
 
 	bodyBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
-		writeError(rw, http.StatusBadRequest, fmt.Errorf("failed to read http response body: %w", err))
+		writeError(rw, statusForFailedUpstreamRequest(err), fmt.Errorf("failed to read http response body: %w", err))
 		return
 	}
 
@@ -813,10 +815,30 @@ func parseCustomHeaders(jsonData json.RawMessage, decryptedSecureJSONData map[st
 	return headers, nil
 }
 
+// statusForUpstreamResponse returns the status for the client when VictoriaLogs answered with an error
+func statusForUpstreamResponse(statusCode int) int {
+	// Grafana takes a 401 of its API for an expired session and a 403 for a missing permission of the user
+	isAuthError := statusCode == http.StatusUnauthorized || statusCode == http.StatusForbidden
+	isClientError := statusCode >= http.StatusBadRequest && statusCode < http.StatusInternalServerError
+	if isClientError && !isAuthError {
+		return statusCode
+	}
+	return http.StatusBadGateway
+}
+
+// statusForFailedUpstreamRequest returns the status for the client when the request to VictoriaLogs gave no response
+func statusForFailedUpstreamRequest(err error) int {
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return http.StatusGatewayTimeout
+	}
+	return http.StatusBadGateway
+}
+
 func writeError(rw http.ResponseWriter, statusCode int, err error) {
 	d := make(map[string]interface{})
 
-	d["error"] = "Internal Server Error"
+	d["error"] = http.StatusText(statusCode)
 	d["message"] = err.Error()
 
 	var b []byte
@@ -826,7 +848,7 @@ func writeError(rw http.ResponseWriter, statusCode int, err error) {
 	}
 
 	rw.Header().Add("Content-Type", "application/json")
-	rw.WriteHeader(http.StatusInternalServerError)
+	rw.WriteHeader(statusCode)
 
 	_, err = rw.Write(b)
 	if err != nil {
