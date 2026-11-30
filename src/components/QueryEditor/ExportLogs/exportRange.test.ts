@@ -1,6 +1,6 @@
 import { dateTime, getDefaultTimeRange, PanelData, TimeRange } from '@grafana/data';
 
-import { resolveExportRange } from './exportRange';
+import { formatExportRange, resolveExportRange } from './exportRange';
 
 const rangeFrom = (fromMs: number): TimeRange => ({
   from: dateTime(fromMs),
@@ -35,5 +35,17 @@ describe('resolveExportRange', () => {
     const defaultRange = getDefaultTimeRange();
 
     expect(resolveExportRange(undefined, undefined).raw).toEqual(defaultRange.raw);
+  });
+});
+
+describe('formatExportRange', () => {
+  it('shows the range in the time zone of the request', () => {
+    expect(formatExportRange(requestRange, 'Asia/Tokyo')).toBe('2020-09-13 21:26:40 to 2020-09-13 21:27:40');
+  });
+
+  it('shows the two ends in the same time zone when one of them is in the UTC mode', () => {
+    const range: TimeRange = { ...requestRange, to: dateTime(requestRange.to).utc() };
+
+    expect(formatExportRange(range, 'Asia/Tokyo')).toBe('2020-09-13 21:26:40 to 2020-09-13 21:27:40');
   });
 });

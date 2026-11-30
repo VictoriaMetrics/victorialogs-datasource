@@ -15,14 +15,14 @@
 
 import React, { FC, memo, useEffect, useMemo, useState } from 'react';
 
-import { getDefaultTimeRange, PanelData, textUtil } from '@grafana/data';
+import { dateTimeFormat, getDefaultTimeRange, PanelData, textUtil } from '@grafana/data';
 import { IconButton } from '@grafana/ui';
 
 import { VictoriaLogsDatasource } from '../../datasource';
 import { Query } from '../../types';
 import { getDurationFromMilliseconds } from '../../utils/time/duration';
 
-const getTimeUrlParams = (panelData?: PanelData) => {
+export const getTimeUrlParams = (panelData?: PanelData) => {
   const timeRange = panelData?.timeRange || getDefaultTimeRange();
   const rangeRaw = timeRange.raw;
   let relativeTimeId = 'none';
@@ -35,7 +35,7 @@ const getTimeUrlParams = (panelData?: PanelData) => {
   const start = timeRange.from.valueOf() / 1000;
   const end = timeRange.to.valueOf() / 1000;
   const rangeDiff = Math.ceil(end - start);
-  const endTime = timeRange.to.utc().format('YYYY-MM-DD HH:mm');
+  const endTime = dateTimeFormat(timeRange.to, { timeZone: 'utc', format: 'YYYY-MM-DD HH:mm' });
 
   return {
     'g0.range_input': getDurationFromMilliseconds(rangeDiff * 1000),

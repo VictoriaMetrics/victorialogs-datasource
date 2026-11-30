@@ -11,12 +11,11 @@ import { Query } from '../../../types';
 import { ReadOnlyField } from './ReadOnlyField';
 import { DEFAULT_EXPORT_FORMAT, FORMAT_OPTIONS } from './constants';
 import { resolveExportQuery } from './exportQuery';
-import { resolveExportRange } from './exportRange';
+import { formatExportRange, resolveExportRange } from './exportRange';
 import { buildExportRequest } from './exportRequest';
 import { ExportFormat } from './types';
 import { useUnmetCsvExport } from './useUnmetCsvExport';
 
-const TIME_FORMAT = 'YYYY-MM-DD HH:mm:ss';
 const CSV_FORMAT: ExportFormat = 'csv';
 
 // The Alert of @grafana/ui scrolls its text when the text overflows, and the vertical padding
@@ -66,7 +65,7 @@ export const ExportLogsModal: React.FC<Props> = ({ datasource, query, panelData,
             disabledOptions={unmetCsvExport ? [CSV_FORMAT] : []}
           />
         </Field>
-        <ReadOnlyField label='Time range' value={`${range.from.format(TIME_FORMAT)} to ${range.to.format(TIME_FORMAT)}`} />
+        <ReadOnlyField label='Time range' value={formatExportRange(range, panelData?.request?.timezone)} />
         <ReadOnlyField label='Query' value={exportQuery.expr} />
         {exportQuery.extraStreamFilters && (
           <ReadOnlyField label='Stream filters' value={exportQuery.extraStreamFilters} />
