@@ -468,7 +468,7 @@ datasources:
 
 ## Download logs
 
-> **Note:** available since [v0.35.0](https://github.com/VictoriaMetrics/victorialogs-datasource/releases/tag/v0.35.0).
+> **Note:** available since [v0.36.0](https://github.com/VictoriaMetrics/victorialogs-datasource/releases/tag/v0.36.0).
 
 To save the full result of a query as a file, click the `Download logs` button in the header of the query editor.
 The button is available in Explore for a query of the `Raw Logs` type. The [line limit](#line-limits) does not apply
