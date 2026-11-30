@@ -167,9 +167,9 @@ func TestExportQueryURL(t *testing.T) {
 		}
 	})
 
-	t.Run("ignores the limit and the format of the datasource settings", func(t *testing.T) {
+	t.Run("ignores the limit, the format and the sort direction of the datasource settings", func(t *testing.T) {
 		query := exportQuery{Expr: "*", StartMs: 1, EndMs: 2, Format: exportFormatJSONLines}
-		rawURL, err := query.url("http://vl:9428?limit=5", "limit=10&format=csv&tenant=1")
+		rawURL, err := query.url("http://vl:9428?limit=5&sort_direction=asc", "limit=10&format=csv&sort_direction=desc&tenant=1")
 		if err != nil {
 			t.Fatalf("unexpected error: %s", err)
 		}

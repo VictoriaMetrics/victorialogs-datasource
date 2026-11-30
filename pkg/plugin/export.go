@@ -35,9 +35,9 @@ const (
 	exportResponseLimitBytes = math.MaxInt64 / 2
 )
 
-// exportIgnoredParams are the query args that change the content of the file.
-// The datasource URL and the custom query parameters of the datasource must not set them
-var exportIgnoredParams = []string{"limit", "format"}
+// exportIgnoredParams are the query args that the datasource URL and the custom query parameters must not set.
+// The limit and the format change the content of the file. VictoriaLogs rejects sort_direction without a limit
+var exportIgnoredParams = []string{"limit", "format", "sort_direction"}
 
 // exportQuery is a logs export that the query editor requests
 type exportQuery struct {
