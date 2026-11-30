@@ -1,3 +1,4 @@
+import { css } from '@emotion/css';
 import React, { useMemo, useState } from 'react';
 
 import { PanelData, TimeRange } from '@grafana/data';
@@ -17,6 +18,10 @@ import { useUnmetCsvExport } from './useUnmetCsvExport';
 
 const TIME_FORMAT = 'YYYY-MM-DD HH:mm:ss';
 const CSV_FORMAT: ExportFormat = 'csv';
+
+// The Alert of @grafana/ui scrolls its text when the text overflows, and the vertical padding
+// that Grafana gives to a code element can overflow the last line
+const alertCodeClass = css({ paddingTop: 0, paddingBottom: 0 });
 
 interface Props {
   datasource: VictoriaLogsDatasource;
@@ -49,7 +54,7 @@ export const ExportLogsModal: React.FC<Props> = ({ datasource, query, panelData,
       <Stack direction='column' gap={2}>
         <Alert title='The line limit does not apply to the download' severity='info' bottomSpacing={0}>
           The file contains every log that matches the query in the time range. VictoriaLogs does not sort the logs.
-          To sort them, add <code>| sort by (_time)</code> to the query.
+          To sort them, add <code className={alertCodeClass}>| sort by (_time)</code> to the query.
         </Alert>
         <Field label='Format' description={formatDescription}>
           <RadioButtonGroup
