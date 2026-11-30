@@ -364,6 +364,9 @@ func TestVLExportLogs(t *testing.T) {
 		if rr.Code != http.StatusMethodNotAllowed {
 			t.Fatalf("got status %d, want %d", rr.Code, http.StatusMethodNotAllowed)
 		}
+		if got := rr.Header().Get("Allow"); got != http.MethodPost {
+			t.Fatalf("got Allow %q, want %q", got, http.MethodPost)
+		}
 	})
 
 	t.Run("ignores the args of the query string", func(t *testing.T) {

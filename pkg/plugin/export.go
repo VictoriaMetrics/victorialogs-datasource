@@ -223,6 +223,7 @@ func setExportHeaders(header http.Header, upstream http.Header, fileName string)
 // VLExportLogs streams the full result of a logs query as a file
 func (d *Datasource) VLExportLogs(rw http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodPost {
+		rw.Header().Set("Allow", http.MethodPost)
 		http.Error(rw, "the logs export supports the POST method only", http.StatusMethodNotAllowed)
 		return
 	}
