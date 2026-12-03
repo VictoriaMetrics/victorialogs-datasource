@@ -12001,7 +12001,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"websocket-driver@npm:^0.8.1":
+"websocket-driver@npm:^0.8.2":
   version: 0.8.2
   resolution: "websocket-driver@npm:0.8.2"
   dependencies:
