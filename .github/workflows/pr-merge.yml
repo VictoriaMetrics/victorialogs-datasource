@@ -1,24 +1,36 @@
 name: PR Merge - Update Related Issues with the 'waiting for release' label and comment
 
 on:
-  pull_request_target:
-    types: [closed]
+  push:
+    branches:
+      - main
 
 jobs:
   update-issue:
-    if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     permissions:
       issues: write
       pull-requests: read
     
     steps:
-      - name: Extract issue number from PR
+      - name: Find the merged PR and extract its issue numbers
         id: extract-issue
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
         with:
           script: |
-            const prBody = context.payload.pull_request.body || '';
+            const { data: pullRequests } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              commit_sha: context.sha
+            });
+            const mergedPullRequest = pullRequests.find(pr => pr.merge_commit_sha === context.sha);
+
+            if (!mergedPullRequest) {
+              console.log(`No merged pull request found for commit ${context.sha}`);
+              return null;
+            }
+
+            const prBody = mergedPullRequest.body || '';
 
             // Match either `#123` or a full URL to an issue in this same repo.
             // Cross-repo URLs are intentionally ignored (we have no permissions there).
@@ -50,25 +62,26 @@ jobs:
               return null;
             }
             
-            return issues;
+            return { prNumber: mergedPullRequest.number, issues };
 
       - name: Add label and comment to issues
-        if: steps.extract-issue.outputs.result != null
+        if: steps.extract-issue.outputs.result != 'null'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+        env:
+          MERGED_PR: ${{ steps.extract-issue.outputs.result }}
         with:
           script: |
-            const issues = ${{ steps.extract-issue.outputs.result }};
-            
-            if (!issues || issues.length === 0) {
-              console.log('No issues to update');
-              return;
-            }
-            
-            const prNumber = context.payload.pull_request.number;
-            const prTitle = context.payload.pull_request.title;
-            const prUrl = context.payload.pull_request.html_url;
-            const prAuthor = context.payload.pull_request.user.login;
-            const mergedBy = context.payload.pull_request.merged_by.login;
+            const { prNumber, issues } = JSON.parse(process.env.MERGED_PR);
+
+            const { data: pullRequest } = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: prNumber
+            });
+            const prTitle = pullRequest.title;
+            const prUrl = pullRequest.html_url;
+            const prAuthor = pullRequest.user.login;
+            const mergedBy = pullRequest.merged_by.login;
             
             for (const issueNumber of issues) {
               try {
