@@ -620,7 +620,7 @@ datasources:
           datasourceUid: tempo
 ```
 
-Learn more about [Derived Fields in Grafana](https://grafana.com/docs/grafana/next/datasources/loki/configure-loki-data-source/#derived-fields).
+Learn more about [Derived Fields in Grafana](https://grafana.com/docs/grafana/next/datasources/loki/configure/#derived-fields).
 
 ## License
 

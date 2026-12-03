@@ -50,7 +50,7 @@ export const DerivedFields = ({ fields = [], onChange }: Props) => {
         <Text variant='bodySmall' color='disabled' element='p'>
           <ConfigDescriptionLink
             description='Derived fields can be used to extract new fields from a log message and create a link from its value.'
-            suffix='loki/configure-loki-data-source/#derived-fields'
+            suffix='loki/configure/#derived-fields'
             feature='derived fields'
           />
         </Text>
