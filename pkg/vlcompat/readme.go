@@ -5,9 +5,6 @@ import (
 	"strings"
 )
 
-// CompatibilityURL is the README section that documents the requirements
-const CompatibilityURL = "https://github.com/VictoriaMetrics/victorialogs-datasource/tree/main#victorialogs-compatibility"
-
 // Table renders the requirements as the markdown table of the README
 func Table() string {
 	return tableOf(Requirements)
@@ -26,16 +23,6 @@ func tableOf(requirements []Requirement) string {
 // cell escapes the pipes of a text so that it stays within its table cell
 func cell(s string) string {
 	return strings.ReplaceAll(s, "|", "\\|")
-}
-
-// MinVersionNote renders the sentence of the plugin page that names the required VictoriaLogs
-func MinVersionNote() (string, error) {
-	minVersion, err := MinVersion()
-	if err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("The plugin requires VictoriaLogs `%s` or newer: see [VictoriaLogs compatibility](%s) "+
-		"for what each feature needs and how the plugin reports an unsupported version.\n", minVersion, CompatibilityURL), nil
 }
 
 // ReplaceSection puts content between the `<!-- vlcompat:<name>:start -->` and
