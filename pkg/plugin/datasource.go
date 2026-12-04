@@ -383,7 +383,7 @@ func getQueryFromRaw(data json.RawMessage, forAlerting bool) (*Query, error) {
 // newVLRequest creates a request to VictoriaLogs. Every request goes through it, so they all
 // carry the multitenancy headers (AccountID, ProjectID) and the user-defined headers.
 func (di *DatasourceInstance) newVLRequest(ctx context.Context, method, reqURL string) (*http.Request, error) {
-	req, err := http.NewRequestWithContext(ctx, method, reqURL, nil)
+	req, err := http.NewRequestWithContext(ctx, method, reqURL, nil) // #nosec G704 -- the datasource settings set the host, and the callers set the path
 	if err != nil {
 		return nil, err
 	}
@@ -583,7 +583,7 @@ func (d *Datasource) VLAPIQuery(rw http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	resp, err := di.httpClient.Do(newReq)
+	resp, err := di.httpClient.Do(newReq) // #nosec G704 -- the datasource settings set the host, and the route sets the path
 	if err != nil {
 		if !isTrivialError(err) {
 			// Return unexpected error to the caller.
@@ -599,7 +599,7 @@ func (d *Datasource) VLAPIQuery(rw http.ResponseWriter, req *http.Request) {
 
 		// Something in the middle between client and datasource might be closing
 		// the connection. So we do a one more attempt in hope request will succeed.
-		resp, err = di.httpClient.Do(newReq)
+		resp, err = di.httpClient.Do(newReq) // #nosec G704 -- the datasource settings set the host, and the route sets the path
 		if err != nil {
 			writeError(rw, statusForFailedUpstreamRequest(err), fmt.Errorf("failed to make http request: %w", err))
 			return
@@ -665,7 +665,7 @@ func (d *Datasource) VLAPITenantIDs(rw http.ResponseWriter, req *http.Request) {
 	// See https://docs.victoriametrics.com/victoriametrics/vmauth/#modifying-http-headers
 	newReq.Header.Del(accountIDHeader)
 	newReq.Header.Del(projectIDHeader)
-	resp, err := di.httpClient.Do(newReq)
+	resp, err := di.httpClient.Do(newReq) // #nosec G704 -- the datasource settings set the host, and the route sets the path
 	if err != nil {
 		writeError(rw, statusForFailedUpstreamRequest(err), fmt.Errorf("failed to make http request: %w", err))
 		return

@@ -178,7 +178,7 @@ func (di *DatasourceInstance) openExport(ctx context.Context, reqURL string) (*h
 	if err != nil {
 		return nil, fmt.Errorf("failed to create new request with context: %w", withoutRequestURL(err))
 	}
-	resp, err := di.httpStreamingClient.Do(req)
+	resp, err := di.httpStreamingClient.Do(req) // #nosec G704 -- the datasource settings set the host, and the path is a constant
 	if err != nil {
 		return nil, fmt.Errorf("failed to make http request: %w", withoutRequestURL(err))
 	}
