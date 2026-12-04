@@ -380,6 +380,17 @@ func getQueryFromRaw(data json.RawMessage, forAlerting bool) (*Query, error) {
 	return &q, nil
 }
 
+// newVLRequest creates a request to VictoriaLogs. Every request goes through it, so they all
+// carry the multitenancy headers (AccountID, ProjectID) and the user-defined headers.
+func (di *DatasourceInstance) newVLRequest(ctx context.Context, method, reqURL string) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, method, reqURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header = di.grafanaSettings.CustomHeaders.Clone()
+	return req, nil
+}
+
 // datasourceQuery process the query to the datasource and returns the result.
 func (di *DatasourceInstance) datasourceQuery(ctx context.Context, q *Query, isStream bool) (io.ReadCloser, error) {
 	reqURL, err := q.getQueryURL(di.settings.URL, di.grafanaSettings.QueryParams)
@@ -398,11 +409,10 @@ func (di *DatasourceInstance) datasourceQuery(ctx context.Context, q *Query, isS
 		client = di.httpClient
 	}
 
-	req, err := http.NewRequestWithContext(ctx, di.grafanaSettings.HTTPMethod, reqURL, nil)
+	req, err := di.newVLRequest(ctx, di.grafanaSettings.HTTPMethod, reqURL)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create new request with context: %w", err)
 	}
-	req.Header = di.grafanaSettings.CustomHeaders.Clone()
 
 	// one deadline for both attempts, so a retry cannot affect on time deadline
 	deadline := firstByteDeadline(q)
@@ -415,12 +425,10 @@ func (di *DatasourceInstance) datasourceQuery(ctx context.Context, q *Query, isS
 
 		// Something in the middle between client and datasource might be closing
 		// the connection. So we do a one more attempt in hope request will succeed.
-		req, err = http.NewRequestWithContext(ctx, di.grafanaSettings.HTTPMethod, reqURL, nil)
+		req, err = di.newVLRequest(ctx, di.grafanaSettings.HTTPMethod, reqURL)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create new request with context: %w", err)
 		}
-
-		req.Header = di.grafanaSettings.CustomHeaders.Clone()
 
 		resp, err = doWithFirstByteTimeout(client, req, deadline)
 		if err != nil {
@@ -569,13 +577,12 @@ func (d *Datasource) VLAPIQuery(rw http.ResponseWriter, req *http.Request) {
 	}
 	u.Path = path.Join(u.Path, req.URL.Path)
 	u.RawQuery = fieldsQuery.queryParams().Encode()
-	newReq, err := http.NewRequestWithContext(ctx, req.Method, u.String(), nil)
+	newReq, err := di.newVLRequest(ctx, req.Method, u.String())
 	if err != nil {
 		writeError(rw, http.StatusBadRequest, fmt.Errorf("failed to create new request with context: %w", err))
 		return
 	}
 
-	newReq.Header = di.grafanaSettings.CustomHeaders.Clone()
 	resp, err := di.httpClient.Do(newReq)
 	if err != nil {
 		if !isTrivialError(err) {
@@ -584,12 +591,11 @@ func (d *Datasource) VLAPIQuery(rw http.ResponseWriter, req *http.Request) {
 			return
 		}
 
-		newReq, err := http.NewRequestWithContext(ctx, req.Method, u.String(), nil)
+		newReq, err := di.newVLRequest(ctx, req.Method, u.String())
 		if err != nil {
 			writeError(rw, http.StatusBadRequest, fmt.Errorf("failed to create new request with context: %w", err))
 			return
 		}
-		newReq.Header = di.grafanaSettings.CustomHeaders.Clone()
 
 		// Something in the middle between client and datasource might be closing
 		// the connection. So we do a one more attempt in hope request will succeed.
@@ -648,13 +654,12 @@ func (d *Datasource) VLAPITenantIDs(rw http.ResponseWriter, req *http.Request) {
 		return
 	}
 	u.Path = path.Join(u.Path, req.URL.Path)
-	newReq, err := http.NewRequestWithContext(ctx, req.Method, u.String(), nil)
+	newReq, err := di.newVLRequest(ctx, req.Method, u.String())
 	if err != nil {
 		writeError(rw, http.StatusBadRequest, fmt.Errorf("failed to create new request with context: %w", err))
 		return
 	}
 
-	newReq.Header = di.grafanaSettings.CustomHeaders.Clone()
 	// Security measure - prevent from requesting tenant_ids for requests with the already specified tenant.
 	// This allows enforcing the needed tenants at vmauth side, so they won't have access to /select/tenant_ids endpoint.
 	// See https://docs.victoriametrics.com/victoriametrics/vmauth/#modifying-http-headers
@@ -890,12 +895,10 @@ func checkHealthWithInstance(ctx context.Context, di *DatasourceInstance) (*back
 		method = http.MethodGet
 	}
 
-	r, err := http.NewRequestWithContext(ctx, method, u.String(), nil)
+	r, err := di.newVLRequest(ctx, method, u.String())
 	if err != nil {
 		return newHealthCheckErrorf("could not create request: %s", err), nil
 	}
-	// CustomHeaders includes multitenancy headers (AccountID, ProjectID) and user-defined headers.
-	r.Header = di.grafanaSettings.CustomHeaders.Clone()
 
 	resp, err := di.httpClient.Do(r)
 	if err != nil {

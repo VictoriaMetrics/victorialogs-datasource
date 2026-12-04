@@ -174,11 +174,10 @@ func copyFlushing(dst http.ResponseWriter, src io.Reader) error {
 // openExport starts the export request. It does not send the request a second time after an error:
 // VictoriaLogs can still run the first one, and a query without a limit is heavy
 func (di *DatasourceInstance) openExport(ctx context.Context, reqURL string) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, di.grafanaSettings.HTTPMethod, reqURL, nil)
+	req, err := di.newVLRequest(ctx, di.grafanaSettings.HTTPMethod, reqURL)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create new request with context: %w", withoutRequestURL(err))
 	}
-	req.Header = di.grafanaSettings.CustomHeaders.Clone()
 	resp, err := di.httpStreamingClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to make http request: %w", withoutRequestURL(err))

@@ -1779,14 +1779,19 @@ describe('VictoriaLogsDatasource live streaming', () => {
     startTime: 0,
   }) as DataQueryRequest<Query>;
 
+  const getDataStream = jest.fn();
+
   const runLiveQuery = async (query: Partial<Query>): Promise<DataQueryResponse> => {
+    getDataStream.mockReset().mockReturnValue(of({ data: [buildStreamFrame()] }));
     jest.spyOn(grafanaRuntime, 'getGrafanaLiveSrv').mockReturnValue({
-      getDataStream: jest.fn().mockReturnValue(of({ data: [buildStreamFrame()] })),
+      getDataStream,
     } as unknown as ReturnType<typeof grafanaRuntime.getGrafanaLiveSrv>);
 
-    const ds = createDatasource();
+    const ds = createDatasource(templateSrvStub);
     return firstValueFrom(ds.query(makeLiveRequest(query)));
   };
+
+  const liveAddr = (callIndex = 0) => getDataStream.mock.calls[callIndex][0].addr;
 
   it('packs labels into the Line field when packJson is enabled', async () => {
     const response = await runLiveQuery({ packJson: true });
@@ -1800,6 +1805,26 @@ describe('VictoriaLogsDatasource live streaming', () => {
 
     const lineField = (response.data[0] as DataFrame).fields.find((f) => f.name === 'Line');
     expect(lineField?.values[0]).toBe('msg');
+  });
+
+  it('sends the stream filters and the ad hoc filters of the query to the backend', async () => {
+    await runLiveQuery({
+      streamFilters: [{ label: 'app', operator: 'in', values: ['nginx'] }],
+      adHocFilters: [{ key: 'level', operator: '=', value: 'error' }],
+    });
+
+    expect(liveAddr().data).toMatchObject({
+      extraStreamFilters: '_stream:{app in ("nginx")}',
+      extraFilters: 'level:="error"',
+    });
+  });
+
+  it('opens a new live channel when the stream filters change', async () => {
+    await runLiveQuery({ streamFilters: [{ label: 'app', operator: 'in', values: ['nginx'] }] });
+    const firstPath = liveAddr().path;
+    await runLiveQuery({ streamFilters: [{ label: 'app', operator: 'in', values: ['api'] }] });
+
+    expect(liveAddr().path).not.toBe(firstPath);
   });
 });
 
