@@ -613,6 +613,27 @@ func TestTryParseTimestampRFC3339Nano_Failure(t *testing.T) {
 
 	// invalid second
 	f("2023-01-23T23:33:ssZ")
+
+	// too small month
+	f("2023-00-11T23:47:17Z")
+
+	// too big month
+	f("2023-13-11T23:47:17Z")
+
+	// too small day
+	f("2023-01-00T23:47:17Z")
+
+	// too big day
+	f("2023-01-32T23:47:17Z")
+
+	// too big hour
+	f("2023-01-23T24:47:17Z")
+
+	// too big minute
+	f("2023-01-23T23:60:17Z")
+
+	// too big second
+	f("2023-01-23T23:33:60Z")
 }
 
 func TestRoundInterval(t *testing.T) {

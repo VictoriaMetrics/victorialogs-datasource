@@ -576,7 +576,7 @@ func (d *Datasource) VLAPIQuery(rw http.ResponseWriter, req *http.Request) {
 	}
 
 	newReq.Header = di.grafanaSettings.CustomHeaders.Clone()
-	resp, err := di.httpClient.Do(newReq)
+	resp, err := di.httpClient.Do(newReq) // #nosec G704 -- the datasource settings set the host, and the route sets the path
 	if err != nil {
 		if !isTrivialError(err) {
 			// Return unexpected error to the caller.
@@ -593,7 +593,7 @@ func (d *Datasource) VLAPIQuery(rw http.ResponseWriter, req *http.Request) {
 
 		// Something in the middle between client and datasource might be closing
 		// the connection. So we do a one more attempt in hope request will succeed.
-		resp, err = di.httpClient.Do(newReq)
+		resp, err = di.httpClient.Do(newReq) // #nosec G704 -- the datasource settings set the host, and the route sets the path
 		if err != nil {
 			writeError(rw, statusForFailedUpstreamRequest(err), fmt.Errorf("failed to make http request: %w", err))
 			return
@@ -660,7 +660,7 @@ func (d *Datasource) VLAPITenantIDs(rw http.ResponseWriter, req *http.Request) {
 	// See https://docs.victoriametrics.com/victoriametrics/vmauth/#modifying-http-headers
 	newReq.Header.Del(accountIDHeader)
 	newReq.Header.Del(projectIDHeader)
-	resp, err := di.httpClient.Do(newReq)
+	resp, err := di.httpClient.Do(newReq) // #nosec G704 -- the datasource settings set the host, and the route sets the path
 	if err != nil {
 		writeError(rw, statusForFailedUpstreamRequest(err), fmt.Errorf("failed to make http request: %w", err))
 		return
