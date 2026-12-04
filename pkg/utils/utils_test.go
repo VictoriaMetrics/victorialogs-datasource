@@ -552,6 +552,9 @@ func TestTryParseTimestampRFC3339NanoString_Success(t *testing.T) {
 	f("2023-01-15T23:45:51.12345678Z", "2023-01-15T23:45:51.12345678Z")
 	f("2023-01-15T23:45:51.123456789Z", "2023-01-15T23:45:51.123456789Z")
 
+	// February 29 of a leap year
+	f("2024-02-29T23:45:51Z", "2024-02-29T23:45:51Z")
+
 	// The minimum possible timestamp
 	f("1677-09-21T00:12:44Z", "1677-09-21T00:12:44Z")
 
@@ -625,6 +628,11 @@ func TestTryParseTimestampRFC3339Nano_Failure(t *testing.T) {
 
 	// too big day
 	f("2023-01-32T23:47:17Z")
+
+	// day that the month does not have
+	f("2023-02-31T23:47:17Z")
+	f("2023-04-31T23:47:17Z")
+	f("2023-02-29T23:47:17Z")
 
 	// too big hour
 	f("2023-01-23T24:47:17Z")

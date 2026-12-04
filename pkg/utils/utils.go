@@ -369,7 +369,13 @@ func tryParseTimestampSecs(s string) (int64, bool, string) {
 	second := int(n)
 	s = s[len("SS"):]
 
-	secs := time.Date(year, month, day, hour, minute, second, 0, time.UTC).Unix()
+	t := time.Date(year, month, day, hour, minute, second, 0, time.UTC)
+	// time.Date moves a day that the month does not have to the next month
+	monthHasDay := t.Month() == month && t.Day() == day
+	if !monthHasDay {
+		return 0, false, s
+	}
+	secs := t.Unix()
 	if secs < int64(-1<<63)/1e9 || secs >= int64((1<<63)-1)/1e9 {
 		// Too big or too small timestamp
 		return 0, false, s
