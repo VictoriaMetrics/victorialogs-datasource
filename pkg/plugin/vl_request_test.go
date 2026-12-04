@@ -68,11 +68,11 @@ func callResourceHandler(handler http.HandlerFunc, method, target, body, datasou
 func TestRequestsToVictoriaLogsCarryTenantHeaders(t *testing.T) {
 	ctx := context.Background()
 
-	f := func(name, path string, send func(rec *headerRecorder)) {
+	f := func(name, path string, send func(t *testing.T, rec *headerRecorder)) {
 		t.Helper()
 		t.Run(name, func(t *testing.T) {
 			rec := newHeaderRecorder(t)
-			send(rec)
+			send(t, rec)
 			accountID, projectID := rec.tenantOf(t, path)
 			if accountID != "7" || projectID != "9" {
 				t.Fatalf("got tenant %q:%q, want 7:9", accountID, projectID)
@@ -80,36 +80,36 @@ func TestRequestsToVictoriaLogsCarryTenantHeaders(t *testing.T) {
 		})
 	}
 
-	f("query", instantQueryPath, func(rec *headerRecorder) {
+	f("query", instantQueryPath, func(t *testing.T, rec *headerRecorder) {
 		body, err := newTenantInstance(t, rec.URL).datasourceQuery(ctx, &Query{Expr: "*"}, false)
 		if err == nil {
 			_ = body.Close()
 		}
 	})
 
-	f("live tail", tailQueryPath, func(rec *headerRecorder) {
+	f("live tail", tailQueryPath, func(t *testing.T, rec *headerRecorder) {
 		body, err := newTenantInstance(t, rec.URL).datasourceQuery(ctx, &Query{Expr: "*"}, true)
 		if err == nil {
 			_ = body.Close()
 		}
 	})
 
-	f("health check", instantQueryPath, func(rec *headerRecorder) {
+	f("health check", instantQueryPath, func(t *testing.T, rec *headerRecorder) {
 		_, _ = checkHealthWithInstance(ctx, newTenantInstance(t, rec.URL))
 	})
 
-	f("version", buildInfoRequestPath, func(rec *headerRecorder) {
+	f("version", buildInfoRequestPath, func(t *testing.T, rec *headerRecorder) {
 		_, _ = fetchVictoriaLogsVersion(ctx, newTenantInstance(t, rec.URL))
 	})
 
-	f("export", instantQueryPath, func(rec *headerRecorder) {
+	f("export", instantQueryPath, func(t *testing.T, rec *headerRecorder) {
 		resp, err := newTenantInstance(t, rec.URL).openExport(ctx, rec.URL+instantQueryPath)
 		if err == nil {
 			_ = resp.Body.Close()
 		}
 	})
 
-	f("field names", fieldNamesTarget, func(rec *headerRecorder) {
+	f("field names", fieldNamesTarget, func(t *testing.T, rec *headerRecorder) {
 		callResourceHandler(NewDatasource().VLAPIQuery, http.MethodPost, fieldNamesTarget, `{"query":"*"}`, rec.URL)
 	})
 }
