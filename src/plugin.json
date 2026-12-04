@@ -60,6 +60,16 @@
     "version": "%VERSION%",
     "updated": "%TODAY%"
   },
+  "routes": [
+    { "path": "select", "reqRole": "Admin" },
+    { "path": "insert", "reqRole": "Admin" },
+    { "path": "internal", "reqRole": "Admin" },
+    { "path": "metrics", "reqRole": "Admin" },
+    { "path": "flags", "reqRole": "Admin" },
+    { "path": "debug", "reqRole": "Admin" },
+    { "path": "-", "reqRole": "Admin" },
+    { "path": "", "reqRole": "Admin" }
+  ],
   "dependencies": {
     "grafanaDependency": ">=10.4.0",
     "plugins": []
