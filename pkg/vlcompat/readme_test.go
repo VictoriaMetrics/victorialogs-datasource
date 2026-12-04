@@ -22,17 +22,6 @@ func TestTableOfEscapesPipes(t *testing.T) {
 	}
 }
 
-func TestMinVersionNote(t *testing.T) {
-	note, err := MinVersionNote()
-	if err != nil {
-		t.Fatal(err)
-	}
-	minVersion, _ := MinVersion()
-	if !strings.Contains(note, "`"+minVersion+"`") || !strings.Contains(note, CompatibilityURL) {
-		t.Fatalf("note %q names neither the version nor the section", note)
-	}
-}
-
 func TestReplaceSection(t *testing.T) {
 	doc := "intro\n<!-- vlcompat:table:start -->\nold table\n<!-- vlcompat:table:end -->\noutro\n"
 	got, err := ReplaceSection(doc, "table", "new table\n")

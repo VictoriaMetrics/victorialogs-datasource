@@ -10,7 +10,6 @@ on:
       - 'pkg/**'
       - 'cmd/**'
       - 'README.md'
-      - 'src/README.md'
       - '**/Makefile'
       - '**/Magefile.go'
   pull_request:
@@ -23,7 +22,6 @@ on:
       - 'pkg/**'
       - 'cmd/**'
       - 'README.md'
-      - 'src/README.md'
       - '**/Makefile'
       - '**/Magefile.go'
 

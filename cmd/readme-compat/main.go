@@ -1,6 +1,5 @@
-// Command readme-compat writes the VictoriaLogs compatibility table of README.md and the
-// required version of the plugin page (src/README.md) from pkg/vlcompat.Requirements.
-// Run it from the repository root with `make readme-compat`
+// Command readme-compat writes the VictoriaLogs compatibility table of README.md from
+// pkg/vlcompat.Requirements. Run it from the repository root with `make readme-compat`
 package main
 
 import (
@@ -20,7 +19,6 @@ type section struct {
 
 var sections = []section{
 	{path: "README.md", name: "table", content: func() (string, error) { return vlcompat.Table(), nil }},
-	{path: "src/README.md", name: "min-version", content: vlcompat.MinVersionNote},
 }
 
 func main() {
