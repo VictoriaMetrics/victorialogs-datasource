@@ -1062,7 +1062,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@floating-ui/react-dom@npm:^2.1.9":
+"@floating-ui/react-dom@npm:2.1.9, @floating-ui/react-dom@npm:^2.1.9":
   version: 2.1.9
   resolution: "@floating-ui/react-dom@npm:2.1.9"
   dependencies:
@@ -11759,6 +11759,7 @@ __metadata:
     "@emotion/eslint-plugin": "npm:11.12.0"
     "@eslint/compat": "npm:2.1.1"
     "@eslint/js": "npm:10.0.1"
+    "@floating-ui/react-dom": "npm:2.1.9"
     "@grafana/data": "npm:13.3.2"
     "@grafana/e2e-selectors": "npm:13.3.2"
     "@grafana/eslint-config": "npm:10.0.2"

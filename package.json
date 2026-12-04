@@ -87,6 +87,7 @@
   },
   "dependencies": {
     "@emotion/css": "11.13.5",
+    "@floating-ui/react-dom": "2.1.9",
     "@grafana/data": "13.3.2",
     "@grafana/plugin-ui": "0.18.0",
     "@grafana/runtime": "13.3.2",
