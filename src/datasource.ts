@@ -498,7 +498,9 @@ export class VictoriaLogsDatasource
   }
 
   private runLiveQueryThroughBackend(request: DataQueryRequest<Query>): Observable<DataQueryResponse> {
-    const observables = request.targets.map((query) => {
+    const observables = request.targets.map((target) => {
+      // a live request skips `super.query`, which runs this step for the other requests
+      const query = this.applyTemplateVariables(target, request.scopedVars, request.filters);
       // The path must change when the query content changes and stay stable
       const path = this.liveChannelPathProvider.getPath(request.requestId, query);
       return getGrafanaLiveSrv()

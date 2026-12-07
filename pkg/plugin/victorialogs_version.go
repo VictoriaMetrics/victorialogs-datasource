@@ -87,11 +87,10 @@ func fetchVictoriaLogsVersion(ctx context.Context, di *DatasourceInstance) (stri
 	}
 	u.RawQuery = values.Encode()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	req, err := di.newVLRequest(ctx, http.MethodGet, u.String())
 	if err != nil {
 		return "", fmt.Errorf("could not create request: %w", err)
 	}
-	req.Header = di.grafanaSettings.CustomHeaders.Clone()
 
 	resp, err := di.httpClient.Do(req)
 	if err != nil {

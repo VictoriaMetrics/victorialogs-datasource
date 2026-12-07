@@ -84,13 +84,7 @@ func (q *Query) getQueryURL(rawURL string, queryParams string) (string, error) {
 		return "", fmt.Errorf("failed to parse query params: %s", err.Error())
 	}
 
-	if q.ExtraFilters != "" {
-		params.Set("extra_filters", q.ExtraFilters)
-	}
-
-	if q.ExtraStreamFilters != "" {
-		params.Set("extra_stream_filters", q.ExtraStreamFilters)
-	}
+	q.addExtraFilters(params)
 
 	q.url = u
 
@@ -128,6 +122,8 @@ func (q *Query) queryTailURL(rawURL string, queryParams string) (string, error) 
 		return "", fmt.Errorf("failed to parse query params: %s", err.Error())
 	}
 
+	q.addExtraFilters(params)
+
 	q.url = u
 
 	q.url.Path = path.Join(q.url.Path, tailQueryPath)
@@ -144,6 +140,17 @@ func (q *Query) queryTailURL(rawURL string, queryParams string) (string, error) 
 
 	q.url.RawQuery = values.Encode()
 	return q.url.String(), nil
+}
+
+// addExtraFilters adds the filters of the query next to the filters from the datasource
+// settings. VictoriaLogs applies every `extra_filters` and `extra_stream_filters` arg.
+func (q *Query) addExtraFilters(params url.Values) {
+	if q.ExtraFilters != "" {
+		params.Add("extra_filters", q.ExtraFilters)
+	}
+	if q.ExtraStreamFilters != "" {
+		params.Add("extra_stream_filters", q.ExtraStreamFilters)
+	}
 }
 
 // sortDirection returns the `sort_direction` arg for VictoriaLogs, which rejects anything but

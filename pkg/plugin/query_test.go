@@ -9,20 +9,21 @@ import (
 
 func TestQuery_getQueryURL(t *testing.T) {
 	type opts struct {
-		RefID          string
-		Expr           string
-		MaxLines       int
-		TimeRange      backend.TimeRange
-		QueryType      QueryType
-		ExtraFilters   string
-		TimezoneOffset string
-		Fields         []string
-		FieldsLimit    int
-		Direction      string
-		rawURL         string
-		queryParams    string
-		want           string
-		wantErr        bool
+		RefID              string
+		Expr               string
+		MaxLines           int
+		TimeRange          backend.TimeRange
+		QueryType          QueryType
+		ExtraFilters       string
+		ExtraStreamFilters string
+		TimezoneOffset     string
+		Fields             []string
+		FieldsLimit        int
+		Direction          string
+		rawURL             string
+		queryParams        string
+		want               string
+		wantErr            bool
 	}
 
 	f := func(opts opts) {
@@ -32,14 +33,15 @@ func TestQuery_getQueryURL(t *testing.T) {
 				RefID:     opts.RefID,
 				TimeRange: opts.TimeRange,
 			},
-			Expr:           opts.Expr,
-			MaxLines:       opts.MaxLines,
-			QueryType:      opts.QueryType,
-			ExtraFilters:   opts.ExtraFilters,
-			TimezoneOffset: opts.TimezoneOffset,
-			Fields:         opts.Fields,
-			FieldsLimit:    opts.FieldsLimit,
-			Direction:      opts.Direction,
+			Expr:               opts.Expr,
+			MaxLines:           opts.MaxLines,
+			QueryType:          opts.QueryType,
+			ExtraFilters:       opts.ExtraFilters,
+			ExtraStreamFilters: opts.ExtraStreamFilters,
+			TimezoneOffset:     opts.TimezoneOffset,
+			Fields:             opts.Fields,
+			FieldsLimit:        opts.FieldsLimit,
+			Direction:          opts.Direction,
 		}
 		got, err := q.getQueryURL(opts.rawURL, opts.queryParams)
 		if (err != nil) != opts.wantErr {
@@ -476,6 +478,24 @@ func TestQuery_getQueryURL(t *testing.T) {
 	}
 	f(o)
 
+	// the extra filters of the query keep the extra filters from the datasource settings
+	o = opts{
+		RefID:    "1",
+		Expr:     "*",
+		MaxLines: 10,
+		TimeRange: backend.TimeRange{
+			From: time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC),
+			To:   time.Date(2021, 1, 1, 1, 0, 0, 0, time.UTC),
+		},
+		QueryType:          QueryTypeHits,
+		ExtraFilters:       "level:error",
+		ExtraStreamFilters: `{app="nginx"}`,
+		rawURL:             "http://127.0.0.1:9429",
+		queryParams:        "extra_filters=env:prod&extra_stream_filters={dc=\"eu\"}",
+		want:               "http://127.0.0.1:9429/select/logsql/hits?end=1609462800000000000&extra_filters=env%3Aprod&extra_filters=level%3Aerror&extra_stream_filters=%7Bdc%3D%22eu%22%7D&extra_stream_filters=%7Bapp%3D%22nginx%22%7D&query=%2A&start=1609459200000000000&step=15s",
+	}
+	f(o)
+
 	// with empty extra filters
 	o = opts{
 		RefID:    "1",
@@ -590,15 +610,17 @@ func TestQuery_getQueryURL(t *testing.T) {
 
 func TestQuery_queryTailURL(t *testing.T) {
 	type opts struct {
-		RefID       string
-		Expr        string
-		MaxLines    int
-		TimeRange   backend.TimeRange
-		QueryType   QueryType
-		rawURL      string
-		queryParams string
-		want        string
-		wantErr     bool
+		RefID              string
+		Expr               string
+		MaxLines           int
+		TimeRange          backend.TimeRange
+		QueryType          QueryType
+		ExtraFilters       string
+		ExtraStreamFilters string
+		rawURL             string
+		queryParams        string
+		want               string
+		wantErr            bool
 	}
 	f := func(opts opts) {
 		t.Helper()
@@ -608,8 +630,10 @@ func TestQuery_queryTailURL(t *testing.T) {
 				QueryType: string(opts.QueryType),
 				TimeRange: opts.TimeRange,
 			},
-			Expr:     opts.Expr,
-			MaxLines: opts.MaxLines,
+			Expr:               opts.Expr,
+			MaxLines:           opts.MaxLines,
+			ExtraFilters:       opts.ExtraFilters,
+			ExtraStreamFilters: opts.ExtraStreamFilters,
 		}
 		got, err := q.queryTailURL(opts.rawURL, opts.queryParams)
 		if (err != nil) != opts.wantErr {
@@ -670,6 +694,31 @@ func TestQuery_queryTailURL(t *testing.T) {
 		rawURL:      "http://127.0.0.1:9428",
 		queryParams: "a=1&b=2",
 		want:        "http://127.0.0.1:9428/select/logsql/tail?a=1&b=2&query=_time%3A1s+and+syslog",
+	}
+	f(o)
+
+	// with the extra filters of the query
+	o = opts{
+		RefID:              "1",
+		Expr:               "*",
+		QueryType:          QueryTypeInstant,
+		ExtraFilters:       "level:error",
+		ExtraStreamFilters: `{app="nginx"}`,
+		rawURL:             "http://127.0.0.1:9428",
+		want:               "http://127.0.0.1:9428/select/logsql/tail?extra_filters=level%3Aerror&extra_stream_filters=%7Bapp%3D%22nginx%22%7D&query=%2A",
+	}
+	f(o)
+
+	// the extra filters of the query keep the extra filters from the datasource settings
+	o = opts{
+		RefID:              "1",
+		Expr:               "*",
+		QueryType:          QueryTypeInstant,
+		ExtraFilters:       "level:error",
+		ExtraStreamFilters: `{app="nginx"}`,
+		rawURL:             "http://127.0.0.1:9428",
+		queryParams:        "extra_filters=env:prod&extra_stream_filters={dc=\"eu\"}",
+		want:               "http://127.0.0.1:9428/select/logsql/tail?extra_filters=env%3Aprod&extra_filters=level%3Aerror&extra_stream_filters=%7Bdc%3D%22eu%22%7D&extra_stream_filters=%7Bapp%3D%22nginx%22%7D&query=%2A",
 	}
 	f(o)
 }
