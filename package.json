@@ -101,7 +101,7 @@
   },
   "resolutions": {
     "cross-spawn": "7.1.2",
-    "tar": "8.0.2",
+    "tar": "8.1.2",
     "websocket-driver": "0.8.3"
   },
   "packageManager": "yarn@4.19.0"
