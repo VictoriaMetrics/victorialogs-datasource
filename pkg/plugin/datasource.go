@@ -285,7 +285,6 @@ func (d *Datasource) RunStream(ctx context.Context, req *backend.RunStreamReques
 	var responseErr *vlResponseError
 	if errors.As(err, &responseErr) {
 		// Grafana writes the error of RunStream to its log
-		backend.Logger.Debug("VictoriaLogs rejected the live tailing query", "status", responseErr.statusCode, "error", responseErr.Error())
 		return responseErr.statusOnlyError()
 	}
 	if err != nil {
@@ -379,7 +378,6 @@ func (di *DatasourceInstance) streamQuery(ctx context.Context, request *backend.
 	}()
 
 	if err := parseStreamResponse(newLogReader(r), livestream); err != nil {
-		backend.Logger.Debug("failed to read the live tailing response", "error", err.Error())
 		return errLiveTailingResponse
 	}
 	return nil
@@ -552,7 +550,7 @@ func (d *Datasource) CheckHealth(ctx context.Context, req *backend.CheckHealthRe
 
 // RootHandler returns generic response to unsupported paths
 func (d *Datasource) RootHandler(rw http.ResponseWriter, req *http.Request) {
-	d.logger.Debug("Received resource call", "url", req.URL.String(), "method", req.Method)
+	d.logger.Debug("Received resource call", "path", req.URL.Path, "method", req.Method)
 
 	_, err := rw.Write([]byte("Hello from VM data source!"))
 	if err != nil {
@@ -630,7 +628,6 @@ func (d *Datasource) VLAPIQuery(rw http.ResponseWriter, req *http.Request) {
 			return
 		}
 		d.logger.Error("VictoriaLogs returned error", "status", resp.StatusCode)
-		d.logger.Debug("VictoriaLogs returned error", "status", resp.StatusCode, "body", body)
 		writeError(rw, statusForUpstreamResponse(resp.StatusCode), fmt.Errorf("VictoriaLogs returned status %d: %s", resp.StatusCode, body))
 		return
 	}
@@ -794,7 +791,6 @@ func newHealthCheckErrorf(format string, args ...interface{}) *backend.CheckHeal
 // and the specified error message.
 func newResponseError(err error, httpStatus backend.Status) backend.DataResponse {
 	log.DefaultLogger.Error("query failed", "status", int(httpStatus))
-	log.DefaultLogger.Debug("query failed", "error", err.Error())
 	return backend.DataResponse{Status: httpStatus, Error: err}
 }
 
@@ -927,9 +923,6 @@ func checkHealthWithInstance(ctx context.Context, di *DatasourceInstance) (*back
 		}
 	}()
 	if resp.StatusCode != http.StatusOK {
-		if body, err := readTruncatedErrorBody(resp.Body); err == nil {
-			log.DefaultLogger.Debug("check health: VictoriaLogs returned error", "status", resp.StatusCode, "body", body)
-		}
 		return newHealthCheckErrorf("got response code %d from VictoriaLogs", resp.StatusCode), nil
 	}
 	support := checkVictoriaLogsSupport(ctx, di)

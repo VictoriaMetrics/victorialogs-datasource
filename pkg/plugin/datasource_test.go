@@ -601,16 +601,17 @@ func TestDatasourceStreamQueryRequest(t *testing.T) {
 			if err == nil {
 				t.Fatalf("expected %v got nil", err)
 			}
-			if !strings.Contains(err.Error(), e) {
+			if err.Error() != e {
 				t.Fatalf("expected err %q; got %q", e, err.Error())
 			}
 		}
 	}
 
-	expErr(ctx, "failed to make http request: 500") // 0
-	expErr(ctx, errLiveTailingResponse.Error())     // 1
-	expErr(ctx, errLiveTailingResponse.Error())     // 2
-	expErr(ctx, errLiveTailingResponse.Error())     // 3
+	hiddenResponseErr := "live tailing failed: " + errLiveTailingResponse.Error()
+	expErr(ctx, "live tailing failed: failed to make http request: 500") // 0
+	expErr(ctx, hiddenResponseErr)                                       // 1
+	expErr(ctx, hiddenResponseErr)                                       // 2
+	expErr(ctx, hiddenResponseErr)                                       // 3
 
 	expErr(ctx, "") // 4
 	dataResponse := func() *data.Frame {
