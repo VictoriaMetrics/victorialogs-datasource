@@ -159,7 +159,7 @@ func (r *Response) getDataFrames() (data.Frames, error) {
 func getTimestamp(value interface{}) (time.Time, error) {
 	v, ok := value.(float64)
 	if !ok {
-		return time.Time{}, fmt.Errorf("failed to convert timestamp to float64 for value %v", value)
+		return time.Time{}, fmt.Errorf("timestamp is not a number")
 	}
 
 	seconds := int64(v)                                // get only seconds
@@ -175,7 +175,7 @@ func getFloatPtr(value interface{}) (*float64, error) {
 
 	f, ok := value.(string)
 	if !ok {
-		return nil, fmt.Errorf("unable to convert log value to string from %v", value)
+		return nil, fmt.Errorf("value is not a string")
 	}
 
 	if f == "" {
@@ -184,7 +184,7 @@ func getFloatPtr(value interface{}) (*float64, error) {
 
 	flVal, err := strconv.ParseFloat(f, 64)
 	if err != nil {
-		return nil, fmt.Errorf("unable to parse log value to float64 from %v: %w", value, err)
+		return nil, fmt.Errorf("value is not a number")
 	}
 
 	floatPtr := utils.Ptr(flVal)

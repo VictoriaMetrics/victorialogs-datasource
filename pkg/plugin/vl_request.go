@@ -30,7 +30,7 @@ func withoutRequestURL(err error) error {
 	return err
 }
 
-// readTruncatedErrorBody reads the first errorBodyLimitBytes of an error response
+// readTruncatedErrorBody reads the first errorBodyLimitBytes of an error response and trims the spaces around the text
 func readTruncatedErrorBody(body io.Reader) (string, error) {
 	text, err := io.ReadAll(io.LimitReader(body, errorBodyLimitBytes))
 	if err != nil {

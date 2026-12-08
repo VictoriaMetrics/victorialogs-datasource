@@ -15,7 +15,10 @@ import (
 	"github.com/VictoriaMetrics/victorialogs-datasource/pkg/vlcompat"
 )
 
-const buildinfoPath = "/select/buildinfo"
+const (
+	buildinfoPath           = "/select/buildinfo"
+	buildinfoBodyLimitBytes = 4096
+)
 
 // VictoriaLogsSupport tells whether the VictoriaLogs behind the datasource is one this plugin version works with
 type VictoriaLogsSupport struct {
@@ -70,7 +73,7 @@ func checkVictoriaLogsSupport(ctx context.Context, di *DatasourceInstance) Victo
 func fetchVictoriaLogsVersion(ctx context.Context, di *DatasourceInstance) (string, error) {
 	u, err := url.Parse(strings.TrimRight(di.settings.URL, "/"))
 	if err != nil {
-		return "", fmt.Errorf("failed to parse datasource URL: %w", err)
+		return "", fmt.Errorf("failed to parse datasource URL: %w", withoutRequestURL(err))
 	}
 	u.Path = path.Join(u.Path, buildinfoPath)
 	// the query of the datasource URL and its custom query parameters may carry what a proxy authorizes by
@@ -99,7 +102,7 @@ func fetchVictoriaLogsVersion(ctx context.Context, di *DatasourceInstance) (stri
 		_ = resp.Body.Close()
 	}()
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, buildinfoBodyLimitBytes))
 	if err != nil {
 		return "", fmt.Errorf("failed to read response body: %w", err)
 	}

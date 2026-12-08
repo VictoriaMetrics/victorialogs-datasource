@@ -3,6 +3,7 @@ package plugin
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -235,5 +236,53 @@ func TestRunStreamErrorHidesVictoriaLogsText(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), secretLogLine) {
 		t.Fatalf("error %q has the text that VictoriaLogs sent", err)
+	}
+}
+
+func TestQueryErrorKeepsVictoriaLogsErrorField(t *testing.T) {
+	srv := errorServer(t, http.StatusUnprocessableEntity, `{"status":"error","error":"`+vlErrorBodyPrefix+`unexpected token"}`)
+	di := newTenantInstance(t, srv.URL)
+
+	_, err := di.datasourceQuery(context.Background(), &Query{Expr: "*"}, false)
+
+	if err == nil || !strings.Contains(err.Error(), vlErrorBodyPrefix+"unexpected token") {
+		t.Fatalf("datasourceQuery() error = %v, want the error field of VictoriaLogs", err)
+	}
+}
+
+func TestRunStreamErrorHidesLogLine(t *testing.T) {
+	ctx := context.Background()
+	srv := errorServer(t, http.StatusOK, `{"_msg":"`+secretLogLine+`","_time":"not a time"}`)
+	d := NewDatasource()
+	pluginCtx := pluginContextFor(srv.URL)
+	const path = "request_id/ref_id/0-abc1234"
+	if _, err := d.SubscribeStream(ctx, &backend.SubscribeStreamRequest{PluginContext: pluginCtx, Path: path}); err != nil {
+		t.Fatal(err)
+	}
+
+	err := d.RunStream(ctx, &backend.RunStreamRequest{
+		PluginContext: pluginCtx,
+		Path:          path,
+		Data:          json.RawMessage(`{"expr":"*","refId":"A"}`),
+	}, backend.NewStreamSender(&mockStreamSender{packets: []json.RawMessage{}}))
+
+	if !errors.Is(err, errLiveTailingResponse) {
+		t.Fatalf("RunStream() error = %v, want %v", err, errLiveTailingResponse)
+	}
+	for _, hidden := range []string{secretLogLine, "not a time"} {
+		if strings.Contains(err.Error(), hidden) {
+			t.Fatalf("error %q has a part of the log line: %q", err, hidden)
+		}
+	}
+}
+
+func TestURLParseErrorHidesDatasourceURL(t *testing.T) {
+	const invalidURL = "http://vl:94 28/?token=secret"
+	_, err := newURL(invalidURL, instantQueryPath, false)
+	if err == nil {
+		t.Fatal("newURL() returned no error for an invalid URL")
+	}
+	if strings.Contains(err.Error(), "secret") {
+		t.Fatalf("error %q exposes the datasource URL", err)
 	}
 }

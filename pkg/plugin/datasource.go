@@ -31,6 +31,10 @@ var (
 	_ instancemgmt.InstanceDisposer = &DatasourceInstance{}
 )
 
+// errLiveTailingResponse has no text of the read or parse error, which can have a part of a log line:
+// Grafana writes the error of RunStream to its log
+var errLiveTailingResponse = errors.New("failed to read the live tailing response of VictoriaLogs")
+
 const (
 	httpHeaderName  = "httpHeaderName"
 	httpHeaderValue = "httpHeaderValue"
@@ -285,7 +289,7 @@ func (d *Datasource) RunStream(ctx context.Context, req *backend.RunStreamReques
 		return responseErr.statusOnlyError()
 	}
 	if err != nil {
-		return fmt.Errorf("failed to parse stream response: %w", err)
+		return fmt.Errorf("live tailing failed: %w", err)
 	}
 
 	return nil
@@ -374,7 +378,11 @@ func (di *DatasourceInstance) streamQuery(ctx context.Context, request *backend.
 		}
 	}()
 
-	return parseStreamResponse(newLogReader(r), livestream)
+	if err := parseStreamResponse(newLogReader(r), livestream); err != nil {
+		backend.Logger.Debug("failed to read the live tailing response", "error", err.Error())
+		return errLiveTailingResponse
+	}
+	return nil
 }
 
 // getQueryFromRaw parses the query json from the raw message.
@@ -579,7 +587,7 @@ func (d *Datasource) VLAPIQuery(rw http.ResponseWriter, req *http.Request) {
 
 	u, err := url.Parse(di.settings.URL)
 	if err != nil {
-		writeError(rw, http.StatusBadRequest, fmt.Errorf("failed to parse datasource url: %w", err))
+		writeError(rw, http.StatusBadRequest, fmt.Errorf("failed to parse datasource url: %w", withoutRequestURL(err)))
 		return
 	}
 	u.Path = path.Join(u.Path, req.URL.Path)
@@ -658,7 +666,7 @@ func (d *Datasource) VLAPITenantIDs(rw http.ResponseWriter, req *http.Request) {
 
 	u, err := url.Parse(di.settings.URL)
 	if err != nil {
-		writeError(rw, http.StatusBadRequest, fmt.Errorf("failed to parse datasource url: %w", err))
+		writeError(rw, http.StatusBadRequest, fmt.Errorf("failed to parse datasource url: %w", withoutRequestURL(err)))
 		return
 	}
 	u.Path = path.Join(u.Path, req.URL.Path)
@@ -765,7 +773,7 @@ func newURL(urlStr, p string, root bool) (*url.URL, error) {
 	}
 	u, err := url.Parse(urlStr)
 	if err != nil {
-		return nil, fmt.Errorf("failed to parse datasource url: %s", err)
+		return nil, fmt.Errorf("failed to parse datasource url: %s", withoutRequestURL(err))
 	}
 	if root {
 		if idx := strings.Index(u.Path, "/select/"); idx > 0 {
@@ -885,7 +893,7 @@ func buildDatasourceSettings(settings backend.DataSourceInstanceSettings) (DataS
 func checkHealthWithInstance(ctx context.Context, di *DatasourceInstance) (*backend.CheckHealthResult, error) {
 	u, err := url.Parse(strings.TrimRight(di.settings.URL, "/"))
 	if err != nil {
-		return newHealthCheckErrorf("failed to parse datasource URL: %s", err), nil
+		return newHealthCheckErrorf("failed to parse datasource URL: %s", withoutRequestURL(err)), nil
 	}
 	u.Path = path.Join(u.Path, instantQueryPath)
 
