@@ -7,6 +7,7 @@
 * BUGFIX: apply the stream filters, the filter chips of the query editor and the dashboard ad hoc filters to live tailing. Before, the live stream ignored them and showed all the logs that match the query expression.
 * BUGFIX: keep the `extra_filters` and `extra_stream_filters` args from the `Custom query parameters` setting when a query has its own filters. Before, the filters of the query replaced them. VictoriaLogs now gets the two sets and applies both.
 
+* SECURITY: log only the status code of a failed VictoriaLogs request, without the request URL and the response body. The `Save & test` message also has no request path, no query args and no response body. The query editor still shows the error text of a query, and the Grafana plugin SDK writes that text to the log.
 * SECURITY: allow only users with the `Admin` role to call VictoriaLogs through the Grafana data source proxy (`/api/datasources/proxy/uid/<uid>/...`). Before this change, each user with access to the datasource could send a proxy request with their own `AccountID` and `ProjectID` headers and read or write the logs of each tenant. The plugin does not use the proxy. A script that calls the proxy with a `Viewer` or `Editor` token now gets the `403` response.
 
 ## v0.35.0

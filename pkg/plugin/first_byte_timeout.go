@@ -28,11 +28,11 @@ func firstByteDeadline(q *Query) time.Time {
 // result is computed, so for them the budget is mostly server time.
 func doWithFirstByteTimeout(client *http.Client, req *http.Request, deadline time.Time) (*http.Response, error) {
 	if deadline.IsZero() {
-		return client.Do(req)
+		return sendWithoutURLInError(client, req)
 	}
 	ctx, cancel := context.WithCancel(req.Context())
 	timer := time.AfterFunc(time.Until(deadline), cancel)
-	resp, err := client.Do(req.WithContext(ctx))
+	resp, err := sendWithoutURLInError(client, req.WithContext(ctx))
 	if !timer.Stop() {
 		// the timer fired: the context is cancelled whatever Do returned
 		if err == nil {

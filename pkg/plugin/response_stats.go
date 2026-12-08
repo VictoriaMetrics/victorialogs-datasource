@@ -65,12 +65,12 @@ func (ls logStats) vectorDataFrames() (data.Frames, error) {
 
 		ts, err := getTimestamp(value[0])
 		if err != nil {
-			return nil, fmt.Errorf("failed to parse timestamp for metric %v: %w", res, err)
+			return nil, fmt.Errorf("failed to parse timestamp of result %d: %w", i, err)
 		}
 
 		valuePtr, err := getFloatPtr(value[1])
 		if err != nil {
-			return nil, fmt.Errorf("failed to parse float value for metric %v: %w", res, err)
+			return nil, fmt.Errorf("failed to parse float value of result %d: %w", i, err)
 		}
 
 		frames[i] = data.NewFrame("",
@@ -89,7 +89,7 @@ func (ls logStats) alertingDataFrames() (data.Frames, error) {
 		// non-alerting path, so the rule sees "no data" instead of failing every evaluation.
 		valuePtr, err := getFloatPtr(res.Value[1])
 		if err != nil {
-			return nil, fmt.Errorf("failed to parse float value for metric %v: %w", res, err)
+			return nil, fmt.Errorf("failed to parse float value of result %d: %w", i, err)
 		}
 
 		frames[i] = data.NewFrame("",
@@ -114,19 +114,19 @@ func (ls logStats) matrixDataFrames() (data.Frames, error) {
 		for j, value := range res.Values {
 			t, err := getTimestamp(value[0])
 			if err != nil {
-				return nil, fmt.Errorf("failed to parse timestamp response for metric %v: %w", res, err)
+				return nil, fmt.Errorf("failed to parse timestamp of result %d: %w", i, err)
 			}
 			timestamps[j] = t
 
 			fPtr, err := getFloatPtr(value[1])
 			if err != nil {
-				return nil, fmt.Errorf("failed to parse float value response for metric %v: %w", res, err)
+				return nil, fmt.Errorf("failed to parse float value of result %d: %w", i, err)
 			}
 			values[j] = fPtr
 		}
 
 		if len(values) < 1 || len(timestamps) < 1 {
-			return nil, fmt.Errorf("log %v contains no values", res)
+			return nil, fmt.Errorf("result %d contains no values", i)
 		}
 
 		frames[i] = data.NewFrame("",
@@ -140,7 +140,7 @@ func (ls logStats) matrixDataFrames() (data.Frames, error) {
 func (r *Response) getDataFrames() (data.Frames, error) {
 	var ls logStats
 	if err := json.Unmarshal(r.Data.Result, &ls.Result); err != nil {
-		return nil, fmt.Errorf("unmarshal err %s; \n %#v", err, string(r.Data.Result))
+		return nil, fmt.Errorf("failed to parse the result: %w", err)
 	}
 
 	switch r.Data.ResultType {

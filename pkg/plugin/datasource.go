@@ -277,7 +277,14 @@ func (d *Datasource) RunStream(ctx context.Context, req *backend.RunStreamReques
 		}
 	}()
 
-	if err := di.streamQuery(ctx, req, livestream); err != nil {
+	err = di.streamQuery(ctx, req, livestream)
+	var responseErr *vlResponseError
+	if errors.As(err, &responseErr) {
+		// Grafana writes the error of RunStream to its log
+		backend.Logger.Debug("VictoriaLogs rejected the live tailing query", "status", responseErr.statusCode, "error", responseErr.Error())
+		return responseErr.statusOnlyError()
+	}
+	if err != nil {
 		return fmt.Errorf("failed to parse stream response: %w", err)
 	}
 
@@ -385,7 +392,7 @@ func getQueryFromRaw(data json.RawMessage, forAlerting bool) (*Query, error) {
 func (di *DatasourceInstance) newVLRequest(ctx context.Context, method, reqURL string) (*http.Request, error) {
 	req, err := http.NewRequestWithContext(ctx, method, reqURL, nil)
 	if err != nil {
-		return nil, err
+		return nil, withoutRequestURL(err)
 	}
 	req.Header = di.grafanaSettings.CustomHeaders.Clone()
 	return req, nil
@@ -444,9 +451,9 @@ func (di *DatasourceInstance) datasourceQuery(ctx context.Context, q *Query, isS
 
 		switch resp.StatusCode {
 		case http.StatusUnprocessableEntity:
-			return nil, parseErrorResponse(resp.Body)
+			return nil, newVLResponseError(resp.StatusCode, parseErrorResponse(resp.Body))
 		case http.StatusBadRequest:
-			return nil, parseStringResponseError(resp.Body)
+			return nil, newVLResponseError(resp.StatusCode, parseStringResponseError(resp.Body))
 		default:
 			return nil, fmt.Errorf("failed to make http request: %d", resp.StatusCode)
 		}
@@ -583,7 +590,7 @@ func (d *Datasource) VLAPIQuery(rw http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	resp, err := di.httpClient.Do(newReq)
+	resp, err := sendWithoutURLInError(di.httpClient, newReq)
 	if err != nil {
 		if !isTrivialError(err) {
 			// Return unexpected error to the caller.
@@ -599,7 +606,7 @@ func (d *Datasource) VLAPIQuery(rw http.ResponseWriter, req *http.Request) {
 
 		// Something in the middle between client and datasource might be closing
 		// the connection. So we do a one more attempt in hope request will succeed.
-		resp, err = di.httpClient.Do(newReq)
+		resp, err = sendWithoutURLInError(di.httpClient, newReq)
 		if err != nil {
 			writeError(rw, statusForFailedUpstreamRequest(err), fmt.Errorf("failed to make http request: %w", err))
 			return
@@ -608,14 +615,15 @@ func (d *Datasource) VLAPIQuery(rw http.ResponseWriter, req *http.Request) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		body, err := io.ReadAll(resp.Body)
+		body, err := readTruncatedErrorBody(resp.Body)
 		if err != nil {
 			d.logger.Error("Failed to read response body", "error", err)
 			writeError(rw, http.StatusInternalServerError, fmt.Errorf("failed to read response: %w", err))
 			return
 		}
-		d.logger.Error("VictoriaLogs returned error", "status", resp.StatusCode, "body", string(body))
-		writeError(rw, statusForUpstreamResponse(resp.StatusCode), fmt.Errorf("VictoriaLogs returned status %d: %s", resp.StatusCode, string(body)))
+		d.logger.Error("VictoriaLogs returned error", "status", resp.StatusCode)
+		d.logger.Debug("VictoriaLogs returned error", "status", resp.StatusCode, "body", body)
+		writeError(rw, statusForUpstreamResponse(resp.StatusCode), fmt.Errorf("VictoriaLogs returned status %d: %s", resp.StatusCode, body))
 		return
 	}
 
@@ -665,7 +673,7 @@ func (d *Datasource) VLAPITenantIDs(rw http.ResponseWriter, req *http.Request) {
 	// See https://docs.victoriametrics.com/victoriametrics/vmauth/#modifying-http-headers
 	newReq.Header.Del(accountIDHeader)
 	newReq.Header.Del(projectIDHeader)
-	resp, err := di.httpClient.Do(newReq)
+	resp, err := sendWithoutURLInError(di.httpClient, newReq)
 	if err != nil {
 		writeError(rw, statusForFailedUpstreamRequest(err), fmt.Errorf("failed to make http request: %w", err))
 		return
@@ -777,7 +785,8 @@ func newHealthCheckErrorf(format string, args ...interface{}) *backend.CheckHeal
 // newResponseError returns a new backend.DataResponse with its status set to backend.DataResponse
 // and the specified error message.
 func newResponseError(err error, httpStatus backend.Status) backend.DataResponse {
-	log.DefaultLogger.Error(err.Error())
+	log.DefaultLogger.Error("query failed", "status", int(httpStatus))
+	log.DefaultLogger.Debug("query failed", "error", err.Error())
 	return backend.DataResponse{Status: httpStatus, Error: err}
 }
 
@@ -900,7 +909,7 @@ func checkHealthWithInstance(ctx context.Context, di *DatasourceInstance) (*back
 		return newHealthCheckErrorf("could not create request: %s", err), nil
 	}
 
-	resp, err := di.httpClient.Do(r)
+	resp, err := sendWithoutURLInError(di.httpClient, r)
 	if err != nil {
 		return newHealthCheckErrorf("request error: %s", err), nil
 	}
@@ -910,11 +919,10 @@ func checkHealthWithInstance(ctx context.Context, di *DatasourceInstance) (*back
 		}
 	}()
 	if resp.StatusCode != http.StatusOK {
-		body, readErr := io.ReadAll(resp.Body)
-		if readErr != nil {
-			return newHealthCheckErrorf("got response code %d, failed to read body: %s", resp.StatusCode, readErr), nil
+		if body, err := readTruncatedErrorBody(resp.Body); err == nil {
+			log.DefaultLogger.Debug("check health: VictoriaLogs returned error", "status", resp.StatusCode, "body", body)
 		}
-		return newHealthCheckErrorf("got response code %d: %s", resp.StatusCode, string(body)), nil
+		return newHealthCheckErrorf("got response code %d from VictoriaLogs", resp.StatusCode), nil
 	}
 	support := checkVictoriaLogsSupport(ctx, di)
 	switch {
