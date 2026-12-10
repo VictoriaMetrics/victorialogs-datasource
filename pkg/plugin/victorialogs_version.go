@@ -3,7 +3,6 @@ package plugin
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,7 +15,10 @@ import (
 	"github.com/VictoriaMetrics/victorialogs-datasource/pkg/vlcompat"
 )
 
-const buildinfoPath = "/select/buildinfo"
+const (
+	buildinfoPath           = "/select/buildinfo"
+	buildinfoBodyLimitBytes = 4096
+)
 
 // VictoriaLogsSupport tells whether the VictoriaLogs behind the datasource is one this plugin version works with
 type VictoriaLogsSupport struct {
@@ -71,7 +73,7 @@ func checkVictoriaLogsSupport(ctx context.Context, di *DatasourceInstance) Victo
 func fetchVictoriaLogsVersion(ctx context.Context, di *DatasourceInstance) (string, error) {
 	u, err := url.Parse(strings.TrimRight(di.settings.URL, "/"))
 	if err != nil {
-		return "", fmt.Errorf("failed to parse datasource URL: %w", err)
+		return "", fmt.Errorf("failed to parse datasource URL: %w", withoutRequestURL(err))
 	}
 	u.Path = path.Join(u.Path, buildinfoPath)
 	// the query of the datasource URL and its custom query parameters may carry what a proxy authorizes by
@@ -92,15 +94,15 @@ func fetchVictoriaLogsVersion(ctx context.Context, di *DatasourceInstance) (stri
 		return "", fmt.Errorf("could not create request: %w", err)
 	}
 
-	resp, err := di.httpClient.Do(req)
+	resp, err := sendWithoutURLInError(di.httpClient, req)
 	if err != nil {
-		return "", fmt.Errorf("request error: %w", withoutRequestURL(err))
+		return "", fmt.Errorf("request error: %w", err)
 	}
 	defer func() {
 		_ = resp.Body.Close()
 	}()
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, buildinfoBodyLimitBytes))
 	if err != nil {
 		return "", fmt.Errorf("failed to read response body: %w", err)
 	}
@@ -114,22 +116,12 @@ func fetchVictoriaLogsVersion(ctx context.Context, di *DatasourceInstance) (stri
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(body, &buildinfo); err != nil {
-		return "", fmt.Errorf("unexpected response from %s: %q", buildinfoPath, strings.TrimSpace(string(body)))
+		return "", fmt.Errorf("unexpected response from %s", buildinfoPath)
 	}
 	if buildinfo.Data.Version == "" {
 		return "", fmt.Errorf("%s reports no version", buildinfoPath)
 	}
 	return buildinfo.Data.Version, nil
-}
-
-// withoutRequestURL drops the request URL the HTTP client puts into its errors: the query of the URL
-// may carry credentials, and the error is shown in the query editor
-func withoutRequestURL(err error) error {
-	var urlErr *url.Error
-	if errors.As(err, &urlErr) {
-		return urlErr.Err
-	}
-	return err
 }
 
 // VictoriaLogsSupportHandler answers the resource call of the query editor with the support of the datasource
