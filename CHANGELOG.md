@@ -2,6 +2,8 @@
 
 ## tip
 
+## v0.36.0
+
 * FEATURE: add the `Download logs` button to the query editor in Explore for `Raw Logs` queries. It saves the full result of the query for the time range that the panel shows as a `JSON Lines` or `CSV` file, without the line limit. See [#730](https://github.com/VictoriaMetrics/victorialogs-datasource/issues/730).
 
 * BUGFIX: apply the stream filters, the filter chips of the query editor and the dashboard ad hoc filters to live tailing. Before, the live stream ignored them and showed all the logs that match the query expression.
