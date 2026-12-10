@@ -31,6 +31,10 @@ var (
 	_ instancemgmt.InstanceDisposer = &DatasourceInstance{}
 )
 
+// errLiveTailingResponse has no text of the read or parse error, which can have a part of a log line:
+// Grafana writes the error of RunStream to its log
+var errLiveTailingResponse = errors.New("failed to read the live tailing response of VictoriaLogs")
+
 const (
 	httpHeaderName  = "httpHeaderName"
 	httpHeaderValue = "httpHeaderValue"
@@ -277,8 +281,14 @@ func (d *Datasource) RunStream(ctx context.Context, req *backend.RunStreamReques
 		}
 	}()
 
-	if err := di.streamQuery(ctx, req, livestream); err != nil {
-		return fmt.Errorf("failed to parse stream response: %w", err)
+	err = di.streamQuery(ctx, req, livestream)
+	var responseErr *vlResponseError
+	if errors.As(err, &responseErr) {
+		// Grafana writes the error of RunStream to its log
+		return responseErr.statusOnlyError()
+	}
+	if err != nil {
+		return fmt.Errorf("live tailing failed: %w", err)
 	}
 
 	return nil
@@ -367,7 +377,10 @@ func (di *DatasourceInstance) streamQuery(ctx context.Context, request *backend.
 		}
 	}()
 
-	return parseStreamResponse(newLogReader(r), livestream)
+	if err := parseStreamResponse(newLogReader(r), livestream); err != nil {
+		return errLiveTailingResponse
+	}
+	return nil
 }
 
 // getQueryFromRaw parses the query json from the raw message.
@@ -385,7 +398,7 @@ func getQueryFromRaw(data json.RawMessage, forAlerting bool) (*Query, error) {
 func (di *DatasourceInstance) newVLRequest(ctx context.Context, method, reqURL string) (*http.Request, error) {
 	req, err := http.NewRequestWithContext(ctx, method, reqURL, nil)
 	if err != nil {
-		return nil, err
+		return nil, withoutRequestURL(err)
 	}
 	req.Header = di.grafanaSettings.CustomHeaders.Clone()
 	return req, nil
@@ -444,9 +457,9 @@ func (di *DatasourceInstance) datasourceQuery(ctx context.Context, q *Query, isS
 
 		switch resp.StatusCode {
 		case http.StatusUnprocessableEntity:
-			return nil, parseErrorResponse(resp.Body)
+			return nil, newVLResponseError(resp.StatusCode, parseErrorResponse(resp.Body))
 		case http.StatusBadRequest:
-			return nil, parseStringResponseError(resp.Body)
+			return nil, newVLResponseError(resp.StatusCode, parseStringResponseError(resp.Body))
 		default:
 			return nil, fmt.Errorf("failed to make http request: %d", resp.StatusCode)
 		}
@@ -537,7 +550,7 @@ func (d *Datasource) CheckHealth(ctx context.Context, req *backend.CheckHealthRe
 
 // RootHandler returns generic response to unsupported paths
 func (d *Datasource) RootHandler(rw http.ResponseWriter, req *http.Request) {
-	d.logger.Debug("Received resource call", "url", req.URL.String(), "method", req.Method)
+	d.logger.Debug("Received resource call", "path", req.URL.Path, "method", req.Method)
 
 	_, err := rw.Write([]byte("Hello from VM data source!"))
 	if err != nil {
@@ -572,7 +585,7 @@ func (d *Datasource) VLAPIQuery(rw http.ResponseWriter, req *http.Request) {
 
 	u, err := url.Parse(di.settings.URL)
 	if err != nil {
-		writeError(rw, http.StatusBadRequest, fmt.Errorf("failed to parse datasource url: %w", err))
+		writeError(rw, http.StatusBadRequest, fmt.Errorf("failed to parse datasource url: %w", withoutRequestURL(err)))
 		return
 	}
 	u.Path = path.Join(u.Path, req.URL.Path)
@@ -583,7 +596,7 @@ func (d *Datasource) VLAPIQuery(rw http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	resp, err := di.httpClient.Do(newReq)
+	resp, err := sendWithoutURLInError(di.httpClient, newReq)
 	if err != nil {
 		if !isTrivialError(err) {
 			// Return unexpected error to the caller.
@@ -599,7 +612,7 @@ func (d *Datasource) VLAPIQuery(rw http.ResponseWriter, req *http.Request) {
 
 		// Something in the middle between client and datasource might be closing
 		// the connection. So we do a one more attempt in hope request will succeed.
-		resp, err = di.httpClient.Do(newReq)
+		resp, err = sendWithoutURLInError(di.httpClient, newReq)
 		if err != nil {
 			writeError(rw, statusForFailedUpstreamRequest(err), fmt.Errorf("failed to make http request: %w", err))
 			return
@@ -608,14 +621,14 @@ func (d *Datasource) VLAPIQuery(rw http.ResponseWriter, req *http.Request) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		body, err := io.ReadAll(resp.Body)
+		body, err := readTruncatedErrorBody(resp.Body)
 		if err != nil {
 			d.logger.Error("Failed to read response body", "error", err)
 			writeError(rw, http.StatusInternalServerError, fmt.Errorf("failed to read response: %w", err))
 			return
 		}
-		d.logger.Error("VictoriaLogs returned error", "status", resp.StatusCode, "body", string(body))
-		writeError(rw, statusForUpstreamResponse(resp.StatusCode), fmt.Errorf("VictoriaLogs returned status %d: %s", resp.StatusCode, string(body)))
+		d.logger.Error("VictoriaLogs returned error", "status", resp.StatusCode)
+		writeError(rw, statusForUpstreamResponse(resp.StatusCode), fmt.Errorf("VictoriaLogs returned status %d: %s", resp.StatusCode, body))
 		return
 	}
 
@@ -650,7 +663,7 @@ func (d *Datasource) VLAPITenantIDs(rw http.ResponseWriter, req *http.Request) {
 
 	u, err := url.Parse(di.settings.URL)
 	if err != nil {
-		writeError(rw, http.StatusBadRequest, fmt.Errorf("failed to parse datasource url: %w", err))
+		writeError(rw, http.StatusBadRequest, fmt.Errorf("failed to parse datasource url: %w", withoutRequestURL(err)))
 		return
 	}
 	u.Path = path.Join(u.Path, req.URL.Path)
@@ -665,7 +678,7 @@ func (d *Datasource) VLAPITenantIDs(rw http.ResponseWriter, req *http.Request) {
 	// See https://docs.victoriametrics.com/victoriametrics/vmauth/#modifying-http-headers
 	newReq.Header.Del(accountIDHeader)
 	newReq.Header.Del(projectIDHeader)
-	resp, err := di.httpClient.Do(newReq)
+	resp, err := sendWithoutURLInError(di.httpClient, newReq)
 	if err != nil {
 		writeError(rw, statusForFailedUpstreamRequest(err), fmt.Errorf("failed to make http request: %w", err))
 		return
@@ -757,7 +770,7 @@ func newURL(urlStr, p string, root bool) (*url.URL, error) {
 	}
 	u, err := url.Parse(urlStr)
 	if err != nil {
-		return nil, fmt.Errorf("failed to parse datasource url: %s", err)
+		return nil, fmt.Errorf("failed to parse datasource url: %s", withoutRequestURL(err))
 	}
 	if root {
 		if idx := strings.Index(u.Path, "/select/"); idx > 0 {
@@ -777,7 +790,7 @@ func newHealthCheckErrorf(format string, args ...interface{}) *backend.CheckHeal
 // newResponseError returns a new backend.DataResponse with its status set to backend.DataResponse
 // and the specified error message.
 func newResponseError(err error, httpStatus backend.Status) backend.DataResponse {
-	log.DefaultLogger.Error(err.Error())
+	log.DefaultLogger.Error("query failed", "status", int(httpStatus))
 	return backend.DataResponse{Status: httpStatus, Error: err}
 }
 
@@ -876,7 +889,7 @@ func buildDatasourceSettings(settings backend.DataSourceInstanceSettings) (DataS
 func checkHealthWithInstance(ctx context.Context, di *DatasourceInstance) (*backend.CheckHealthResult, error) {
 	u, err := url.Parse(strings.TrimRight(di.settings.URL, "/"))
 	if err != nil {
-		return newHealthCheckErrorf("failed to parse datasource URL: %s", err), nil
+		return newHealthCheckErrorf("failed to parse datasource URL: %s", withoutRequestURL(err)), nil
 	}
 	u.Path = path.Join(u.Path, instantQueryPath)
 
@@ -900,7 +913,7 @@ func checkHealthWithInstance(ctx context.Context, di *DatasourceInstance) (*back
 		return newHealthCheckErrorf("could not create request: %s", err), nil
 	}
 
-	resp, err := di.httpClient.Do(r)
+	resp, err := sendWithoutURLInError(di.httpClient, r)
 	if err != nil {
 		return newHealthCheckErrorf("request error: %s", err), nil
 	}
@@ -910,11 +923,7 @@ func checkHealthWithInstance(ctx context.Context, di *DatasourceInstance) (*back
 		}
 	}()
 	if resp.StatusCode != http.StatusOK {
-		body, readErr := io.ReadAll(resp.Body)
-		if readErr != nil {
-			return newHealthCheckErrorf("got response code %d, failed to read body: %s", resp.StatusCode, readErr), nil
-		}
-		return newHealthCheckErrorf("got response code %d: %s", resp.StatusCode, string(body)), nil
+		return newHealthCheckErrorf("got response code %d from VictoriaLogs", resp.StatusCode), nil
 	}
 	support := checkVictoriaLogsSupport(ctx, di)
 	switch {

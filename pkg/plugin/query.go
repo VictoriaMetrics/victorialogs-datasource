@@ -77,7 +77,7 @@ func (q *Query) getQueryURL(rawURL string, queryParams string) (string, error) {
 	}
 	u, err := url.Parse(rawURL)
 	if err != nil {
-		return "", fmt.Errorf("failed to parse datasource url: %s", err)
+		return "", fmt.Errorf("failed to parse datasource url: %s", withoutRequestURL(err))
 	}
 	params, err := url.ParseQuery(queryParams)
 	if err != nil {
@@ -115,7 +115,7 @@ func (q *Query) queryTailURL(rawURL string, queryParams string) (string, error) 
 	}
 	u, err := url.Parse(rawURL)
 	if err != nil {
-		return "", fmt.Errorf("failed to parse datasource url: %s", err)
+		return "", fmt.Errorf("failed to parse datasource url: %s", withoutRequestURL(err))
 	}
 	params, err := url.ParseQuery(queryParams)
 	if err != nil {

@@ -22,8 +22,7 @@ const (
 	exportFormatJSONLines = "jsonl"
 	exportFormatCSV       = "csv"
 
-	exportCopyBufferBytes     = 256 * 1024
-	exportErrorBodyLimitBytes = 4096
+	exportCopyBufferBytes = 256 * 1024
 
 	minExportTimeMs = math.MinInt64 / int64(time.Millisecond)
 	maxExportTimeMs = math.MaxInt64 / int64(time.Millisecond)
@@ -176,21 +175,21 @@ func copyFlushing(dst http.ResponseWriter, src io.Reader) error {
 func (di *DatasourceInstance) openExport(ctx context.Context, reqURL string) (*http.Response, error) {
 	req, err := di.newVLRequest(ctx, di.grafanaSettings.HTTPMethod, reqURL)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create new request with context: %w", withoutRequestURL(err))
+		return nil, fmt.Errorf("failed to create new request with context: %w", err)
 	}
-	resp, err := di.httpStreamingClient.Do(req)
+	resp, err := sendWithoutURLInError(di.httpStreamingClient, req)
 	if err != nil {
-		return nil, fmt.Errorf("failed to make http request: %w", withoutRequestURL(err))
+		return nil, fmt.Errorf("failed to make http request: %w", err)
 	}
 	return resp, nil
 }
 
 func exportStatusError(resp *http.Response) error {
-	body, err := io.ReadAll(io.LimitReader(resp.Body, exportErrorBodyLimitBytes))
+	body, err := readTruncatedErrorBody(resp.Body)
 	if err != nil {
 		return fmt.Errorf("VictoriaLogs returned status %d", resp.StatusCode)
 	}
-	return fmt.Errorf("VictoriaLogs returned status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	return fmt.Errorf("VictoriaLogs returned status %d: %s", resp.StatusCode, body)
 }
 
 // checkExportFormat fails when VictoriaLogs ignored format=csv, as the releases without the CSV format do
@@ -256,7 +255,7 @@ func (d *Datasource) VLExportLogs(rw http.ResponseWriter, req *http.Request) {
 
 	if resp.StatusCode != http.StatusOK {
 		statusErr := exportStatusError(resp)
-		d.logger.Error("VictoriaLogs rejected the logs export", "error", statusErr)
+		d.logger.Error("VictoriaLogs rejected the logs export", "status", resp.StatusCode)
 		writeError(rw, statusForUpstreamResponse(resp.StatusCode), statusErr)
 		return
 	}

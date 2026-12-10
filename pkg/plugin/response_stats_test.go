@@ -68,7 +68,7 @@ func Test_getStatsResponse(t *testing.T) {
 	o = opts{
 		filename: "test-data/stats_incorrect_response",
 		want: func() backend.DataResponse {
-			return newResponseError(fmt.Errorf("failed to prepare data from response: unmarshal err json: cannot unmarshal string into Go value of type []plugin.Result; \n \"\\\"abc\\\"\""), backend.StatusInternal)
+			return newResponseError(fmt.Errorf("failed to prepare data from response: failed to parse the result: json: cannot unmarshal string into Go value of type []plugin.Result"), backend.StatusInternal)
 		},
 		q: &Query{},
 	}

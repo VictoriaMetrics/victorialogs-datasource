@@ -601,16 +601,17 @@ func TestDatasourceStreamQueryRequest(t *testing.T) {
 			if err == nil {
 				t.Fatalf("expected %v got nil", err)
 			}
-			if !strings.Contains(err.Error(), e) {
+			if err.Error() != e {
 				t.Fatalf("expected err %q; got %q", e, err.Error())
 			}
 		}
 	}
 
-	expErr(ctx, "failed to make http request: 500")                                                                                                                            // 0
-	expErr(ctx, "error get object from decoded response: value doesn't contain object; it contains number")                                                                    // 1
-	expErr(ctx, "error parse time from _time field: cannot parse acdf: cannot parse duration \"acdf\"")                                                                        // 2
-	expErr(ctx, "error decode response: cannot parse JSON: cannot parse number: unexpected char: \"c\"; unparsed tail: \"cannot parse query []: missing query; context: []\"") // 3
+	hiddenResponseErr := "live tailing failed: " + errLiveTailingResponse.Error()
+	expErr(ctx, "live tailing failed: failed to make http request: 500") // 0
+	expErr(ctx, hiddenResponseErr)                                       // 1
+	expErr(ctx, hiddenResponseErr)                                       // 2
+	expErr(ctx, hiddenResponseErr)                                       // 3
 
 	expErr(ctx, "") // 4
 	dataResponse := func() *data.Frame {

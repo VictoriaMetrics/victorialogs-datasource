@@ -22,8 +22,7 @@ import { StreamFiltersProvider } from './StreamFilters/StreamFiltersContext';
 import TemplateQueryEditor from './TemplateBuilder/TemplateQueryEditor';
 import { serializeQuery } from './TemplateBuilder/serialization';
 import { VictoriaLogsSupportAlert } from './VictoriaLogsSupportAlert';
-import { DEFAULT_QUERY_EXPR, EXPLORE_GRAPH_STYLES } from './constants';
-import { useDefaultExploreGraph } from './hooks/useDefaultExploreGraph';
+import { DEFAULT_QUERY_EXPR } from './constants';
 import { useLogsSort } from './hooks/usePanelSort';
 import { changeEditorMode, getQueryWithDefaults } from './state';
 
@@ -33,7 +32,6 @@ const QueryEditor = React.memo<VictoriaLogsQueryEditorProps>((props) => {
   const { onChange, onRunQuery, data, app, queries, datasource, range: timeRange, onAddQuery } = props;
   const [dataIsStale, setDataIsStale] = useState(false);
   const [parseModalOpen, setParseModalOpen] = useState(false);
-  useDefaultExploreGraph(app, EXPLORE_GRAPH_STYLES.BARS);
 
   const query = getQueryWithDefaults(props.query, app, data?.request?.panelPluginId);
   const editorMode = query.editorMode!;

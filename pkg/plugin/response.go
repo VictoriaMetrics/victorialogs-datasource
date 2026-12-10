@@ -67,14 +67,14 @@ func parseErrorResponse(reader io.Reader) error {
 
 // parseStringResponseError reads data from the reader and returns error
 func parseStringResponseError(reader io.Reader) error {
-	d, err := io.ReadAll(reader)
+	text, err := readTruncatedErrorBody(reader)
 	if err != nil {
 		return fmt.Errorf("failed to read body response: %w", err)
 	}
-	if len(d) == 0 {
+	if text == "" {
 		return fmt.Errorf("got empty response from the datasource")
 	}
-	return fmt.Errorf("error from datasource: %s", string(d))
+	return fmt.Errorf("error from datasource: %s", text)
 }
 
 // labelsToJSON converts labels to json representation
