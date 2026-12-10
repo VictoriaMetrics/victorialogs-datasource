@@ -247,7 +247,7 @@ func TryParseTimestampRFC3339Nano(s string) (int64, bool) {
 	if digits < 9 {
 		n64 *= uint64(math.Pow10(9 - digits))
 	}
-	nsecs += int64(n64)
+	nsecs += int64(n64) // #nosec G115 -- n64 has at most 9 decimal digits
 	return nsecs, true
 }
 
@@ -313,7 +313,7 @@ func tryParseTimestampSecs(s string) (int64, bool, string) {
 	}
 	monthStr := s[:len("MM")]
 	n, ok = tryParseDateUint64(monthStr)
-	if !ok {
+	if !ok || n < 1 || n > 12 {
 		return 0, false, s
 	}
 	month := time.Month(n)
@@ -330,7 +330,7 @@ func tryParseTimestampSecs(s string) (int64, bool, string) {
 	}
 	dayStr := s[:len("DD")]
 	n, ok = tryParseDateUint64(dayStr)
-	if !ok {
+	if !ok || n < 1 || n > 31 {
 		return 0, false, s
 	}
 	day := int(n)
@@ -342,7 +342,7 @@ func tryParseTimestampSecs(s string) (int64, bool, string) {
 	}
 	hourStr := s[:len("HH")]
 	n, ok = tryParseDateUint64(hourStr)
-	if !ok {
+	if !ok || n > 23 {
 		return 0, false, s
 	}
 	hour := int(n)
@@ -354,7 +354,7 @@ func tryParseTimestampSecs(s string) (int64, bool, string) {
 	}
 	minuteStr := s[:len("MM")]
 	n, ok = tryParseDateUint64(minuteStr)
-	if !ok {
+	if !ok || n > 59 {
 		return 0, false, s
 	}
 	minute := int(n)
@@ -363,13 +363,19 @@ func tryParseTimestampSecs(s string) (int64, bool, string) {
 	// Parse second
 	secondStr := s[:len("SS")]
 	n, ok = tryParseDateUint64(secondStr)
-	if !ok {
+	if !ok || n > 59 {
 		return 0, false, s
 	}
 	second := int(n)
 	s = s[len("SS"):]
 
-	secs := time.Date(year, month, day, hour, minute, second, 0, time.UTC).Unix()
+	t := time.Date(year, month, day, hour, minute, second, 0, time.UTC)
+	// time.Date moves a day that the month does not have to the next month
+	monthHasDay := t.Month() == month && t.Day() == day
+	if !monthHasDay {
+		return 0, false, s
+	}
+	secs := t.Unix()
 	if secs < int64(-1<<63)/1e9 || secs >= int64((1<<63)-1)/1e9 {
 		// Too big or too small timestamp
 		return 0, false, s

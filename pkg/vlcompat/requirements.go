@@ -22,8 +22,8 @@ type Requirement struct {
 }
 
 // Requirements lists the APIs this plugin version relies on, in the order the README documents them.
-// README.md and src/README.md are generated from it with `make readme-compat`: the pre-commit hook
-// runs it and CI fails when they are stale. Texts are plain: they are shown both in markdown and in
+// The table of README.md is generated from it with `make readme-compat`: the pre-commit hook
+// runs it and CI fails when the table is stale. Texts are plain: they are shown both in markdown and in
 // the query editor
 var Requirements = []Requirement{
 	{

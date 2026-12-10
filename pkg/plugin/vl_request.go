@@ -13,7 +13,7 @@ const errorBodyLimitBytes = 4096
 
 // sendWithoutURLInError sends the request to VictoriaLogs. The error it returns does not have the request URL
 func sendWithoutURLInError(client *http.Client, req *http.Request) (*http.Response, error) {
-	resp, err := client.Do(req)
+	resp, err := client.Do(req) // #nosec G704 -- the datasource settings set the host, and the callers set the path
 	if err != nil {
 		return nil, withoutRequestURL(err)
 	}

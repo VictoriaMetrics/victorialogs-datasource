@@ -396,7 +396,7 @@ func getQueryFromRaw(data json.RawMessage, forAlerting bool) (*Query, error) {
 // newVLRequest creates a request to VictoriaLogs. Every request goes through it, so they all
 // carry the multitenancy headers (AccountID, ProjectID) and the user-defined headers.
 func (di *DatasourceInstance) newVLRequest(ctx context.Context, method, reqURL string) (*http.Request, error) {
-	req, err := http.NewRequestWithContext(ctx, method, reqURL, nil)
+	req, err := http.NewRequestWithContext(ctx, method, reqURL, nil) // #nosec G704 -- the datasource settings set the host, and the callers set the path
 	if err != nil {
 		return nil, withoutRequestURL(err)
 	}

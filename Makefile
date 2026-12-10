@@ -101,8 +101,8 @@ vet:
 
 check-all: fmt vet golangci-lint
 
-# Rewrites the VictoriaLogs compatibility table of README.md and the required
-# version of src/README.md from pkg/vlcompat/requirements.go.
+# Rewrites the VictoriaLogs compatibility table of README.md from
+# pkg/vlcompat/requirements.go.
 readme-compat:
 	go run ./cmd/readme-compat
 
