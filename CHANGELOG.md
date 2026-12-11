@@ -2,6 +2,8 @@
 
 ## tip
 
+* SECURITY: remove the text of the network error from the `Save & test` message and from the version warning of the query editor. That text names the address of VictoriaLogs. A failed request to VictoriaLogs now gives `could not connect to VictoriaLogs`, and a failed version request gives `VictoriaLogs version could not be fetched`. The plugin writes the error text to the Grafana log at the `debug` level. See [pr #816](https://github.com/VictoriaMetrics/victorialogs-datasource/pull/816).
+
 ## v0.36.0
 
 * FEATURE: add the `Download logs` button to the query editor in Explore for `Raw Logs` queries. It saves the full result of the query for the time range that the panel shows as a `JSON Lines` or `CSV` file, without the line limit. See [#730](https://github.com/VictoriaMetrics/victorialogs-datasource/issues/730).

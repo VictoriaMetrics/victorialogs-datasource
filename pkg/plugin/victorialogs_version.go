@@ -3,6 +3,7 @@ package plugin
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -18,6 +19,11 @@ import (
 const (
 	buildinfoPath           = "/select/buildinfo"
 	buildinfoBodyLimitBytes = 4096
+)
+
+var (
+	errVersionFetch      = errors.New("VictoriaLogs version could not be fetched")
+	errCustomQueryParams = errors.New("the custom query parameters are not valid")
 )
 
 // VictoriaLogsSupport tells whether the VictoriaLogs behind the datasource is one this plugin version works with
@@ -48,7 +54,7 @@ func checkVictoriaLogsSupport(ctx context.Context, di *DatasourceInstance) Victo
 	support.MinVersion = minVersion
 	version, err := fetchVictoriaLogsVersion(ctx, di)
 	if err != nil {
-		support.Reason = fmt.Sprintf("VictoriaLogs version is unknown: %s", err)
+		support.Reason = unknownVersionReason(err)
 		support.Unmet = vlcompat.Requirements
 		return support
 	}
@@ -69,6 +75,13 @@ func checkVictoriaLogsSupport(ctx context.Context, di *DatasourceInstance) Victo
 	return support
 }
 
+func unknownVersionReason(err error) string {
+	if errors.Is(err, errVersionFetch) {
+		return errVersionFetch.Error()
+	}
+	return fmt.Sprintf("VictoriaLogs version is unknown: %s", err)
+}
+
 // fetchVictoriaLogsVersion reads the version from /select/buildinfo
 func fetchVictoriaLogsVersion(ctx context.Context, di *DatasourceInstance) (string, error) {
 	u, err := url.Parse(strings.TrimRight(di.settings.URL, "/"))
@@ -79,7 +92,8 @@ func fetchVictoriaLogsVersion(ctx context.Context, di *DatasourceInstance) (stri
 	// the query of the datasource URL and its custom query parameters may carry what a proxy authorizes by
 	params, err := url.ParseQuery(di.grafanaSettings.QueryParams)
 	if err != nil {
-		return "", fmt.Errorf("failed to parse query params: %w", err)
+		backend.Logger.Debug("VictoriaLogs version: failed to parse the custom query parameters", "err", err.Error())
+		return "", errCustomQueryParams
 	}
 	values := u.Query()
 	for k, vl := range params {
@@ -96,7 +110,8 @@ func fetchVictoriaLogsVersion(ctx context.Context, di *DatasourceInstance) (stri
 
 	resp, err := sendWithoutURLInError(di.httpClient, req)
 	if err != nil {
-		return "", fmt.Errorf("request error: %w", err)
+		backend.Logger.Debug("VictoriaLogs version: the request failed", "err", err.Error())
+		return "", errVersionFetch
 	}
 	defer func() {
 		_ = resp.Body.Close()
@@ -104,7 +119,8 @@ func fetchVictoriaLogsVersion(ctx context.Context, di *DatasourceInstance) (stri
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, buildinfoBodyLimitBytes))
 	if err != nil {
-		return "", fmt.Errorf("failed to read response body: %w", err)
+		backend.Logger.Debug("VictoriaLogs version: failed to read the response body", "err", err.Error())
+		return "", errVersionFetch
 	}
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("got response code %d from %s", resp.StatusCode, buildinfoPath)

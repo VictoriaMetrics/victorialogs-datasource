@@ -191,17 +191,13 @@ func TestCheckHealthHidesResponseBodyAndRequestURL(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if res.Status != backend.HealthStatusError || !strings.Contains(res.Message, wantMessage) {
-			t.Fatalf("CheckHealth() = %v %q, want an error containing %q", res.Status, res.Message, wantMessage)
-		}
-		for _, hidden := range []string{secretLogLine, "tenant", instantQueryPath} {
-			if strings.Contains(res.Message, hidden) {
-				t.Fatalf("message %q contains %q", res.Message, hidden)
-			}
+		// The whole message is fixed: a text after it can be a part of the response body or of the network error
+		if res.Status != backend.HealthStatusError || res.Message != wantMessage {
+			t.Fatalf("CheckHealth() = %v %q, want the error %q", res.Status, res.Message, wantMessage)
 		}
 	}
 	f(errorServer(t, http.StatusBadGateway, secretLogLine).URL, "got response code 502 from VictoriaLogs")
-	f(closedServerURL()+"/?tenant=7", "request error")
+	f(closedServerURL()+"/?tenant=7", "could not connect to VictoriaLogs")
 }
 
 func TestQueryErrorKeepsVictoriaLogsText(t *testing.T) {
