@@ -6,7 +6,7 @@ const unknown: VictoriaLogsSupport = {
   versionKnown: false,
   minVersion: 'v1.54.0',
   supported: false,
-  reason: 'VictoriaLogs version is unknown: request error',
+  reason: 'VictoriaLogs version could not be fetched',
 };
 
 const datasource = (getResource: jest.Mock) => ({ getResource });

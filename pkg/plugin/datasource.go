@@ -915,7 +915,9 @@ func checkHealthWithInstance(ctx context.Context, di *DatasourceInstance) (*back
 
 	resp, err := sendWithoutURLInError(di.httpClient, r)
 	if err != nil {
-		return newHealthCheckErrorf("request error: %s", err), nil
+		// The error names the address of VictoriaLogs, so it goes to the log and not to the user
+		log.DefaultLogger.Debug("check health: the request to VictoriaLogs failed", "err", err.Error())
+		return newHealthCheckErrorf("could not connect to VictoriaLogs"), nil
 	}
 	defer func() {
 		if err := resp.Body.Close(); err != nil {

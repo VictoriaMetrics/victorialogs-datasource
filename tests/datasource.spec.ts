@@ -36,12 +36,10 @@ test.describe('VictoriaLogs datasource configuration', () => {
 
     await page.getByPlaceholder('http://localhost:9428').fill('http://victorialogs:1111');
 
-    // The health check error message has the port of the unreachable server, which
-    // distinguishes it from errors produced by the automatic health check.
-    // The message has no URL: the plugin removes it from the errors of the HTTP client.
+    // The message has no text of the network error: that text names the address of VictoriaLogs.
     await expect(async () => {
       await configPage.saveAndTest();
-      await expect(configPage).toHaveAlert('error', { hasText: ':1111: connect: connection refused', timeout: 5_000 });
+      await expect(configPage).toHaveAlert('error', { hasText: 'could not connect to VictoriaLogs', timeout: 5_000 });
     }).toPass({ timeout: 30_000 });
   });
 });

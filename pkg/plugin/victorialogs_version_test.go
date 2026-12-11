@@ -111,30 +111,37 @@ func TestCheckVictoriaLogsSupport(t *testing.T) {
 	f(http.StatusOK, `{"status":"success","data":{"version":"victoria-logs-20261105-heads-master"}}`, VictoriaLogsSupport{Version: "victoria-logs-20261105-heads-master", Supported: false}, "unknown", all)
 }
 
-func TestCheckVictoriaLogsSupportHidesRequestURL(t *testing.T) {
+func TestCheckVictoriaLogsSupportHidesRequestError(t *testing.T) {
 	ctx := context.Background()
-	srv := buildinfoServer(t, http.StatusOK, ``, nil, nil)
-	addr := srv.URL
-	// nothing listens on the address anymore: the request fails to connect
-	srv.Close()
-	d := NewDatasource()
-	di, err := d.getInstance(ctx, pluginContextFor(addr+"/?tenant=7"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := checkVictoriaLogsSupport(ctx, di)
-	if got.Supported || got.VersionKnown {
-		t.Fatalf("checkVictoriaLogsSupport() = %+v, want an unknown version", got)
-	}
-	if !strings.Contains(got.Reason, "request error") {
-		t.Fatalf("reason %q does not tell about the failed request", got.Reason)
-	}
-	// the query of the URL may carry credentials, and the reason is shown in the query editor
-	for _, secret := range []string{"token", "secret", "tenant", buildinfoPath} {
-		if strings.Contains(got.Reason, secret) {
-			t.Fatalf("reason %q exposes the request URL: it contains %q", got.Reason, secret)
+	f := func(pluginCtx backend.PluginContext, wantReason string) {
+		t.Helper()
+		di, err := NewDatasource().getInstance(ctx, pluginCtx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := checkVictoriaLogsSupport(ctx, di)
+		if got.Supported || got.VersionKnown {
+			t.Fatalf("checkVictoriaLogsSupport() = %+v, want an unknown version", got)
+		}
+		if got.Reason != wantReason {
+			t.Fatalf("reason = %q, want %q", got.Reason, wantReason)
 		}
 	}
+
+	// nothing listens on the address: the request fails to connect
+	f(pluginContextFor(closedServerURL()+"/?tenant=7"), "VictoriaLogs version could not be fetched")
+
+	// the response ends before the length that its header promises: the read of the body fails
+	cutBodySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "100")
+		_, _ = w.Write([]byte(`{"status":`))
+	}))
+	defer cutBodySrv.Close()
+	f(pluginContextFor(cutBodySrv.URL), "VictoriaLogs version could not be fetched")
+
+	badParamsCtx := pluginContextFor(closedServerURL())
+	badParamsCtx.DataSourceInstanceSettings.JSONData = []byte(`{"customQueryParameters":"token=sec%zzret"}`)
+	f(badParamsCtx, "VictoriaLogs version is unknown: the custom query parameters are not valid")
 }
 
 func TestCheckHealthReportsVictoriaLogsSupport(t *testing.T) {
