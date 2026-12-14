@@ -1,6 +1,6 @@
 module github.com/VictoriaMetrics/victorialogs-datasource
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/VictoriaMetrics/metricsql v0.87.6
