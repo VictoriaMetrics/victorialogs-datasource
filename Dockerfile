@@ -1,4 +1,4 @@
-FROM node:26.14.0-alpine3.24
+FROM node:26.15.0-alpine3.24
 
 RUN apk update && apk upgrade
 RUN apk add --update python3 make g++ # for Mac M1 processors
