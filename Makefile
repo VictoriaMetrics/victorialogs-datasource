@@ -131,7 +131,7 @@ PLUGINCHECK2_VERSION = v0.57.4
 # renovate: datasource=github-releases depName=magefile/mage
 MAGE_VERSION = v1.17.2
 # renovate: datasource=github-releases depName=golangci/golangci-lint
-GOLANGCI_LINT_VERSION = v2.15.0
+GOLANGCI_LINT_VERSION = v2.16.0
 
 .PHONY: plugincheck2
 plugincheck2: $(PLUGINCHECK2)
