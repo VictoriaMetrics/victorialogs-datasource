@@ -100,6 +100,13 @@
       allowedVersions: '<19.3.0',
     },
     {
+      // @grafana/ui 100.0.0 is on npm with the "latest" tag, but the other
+      // Grafana packages have no such version. Remove the limit when they do.
+      matchManagers: ['npm'],
+      matchPackageNames: ['@grafana/ui'],
+      allowedVersions: '<100.0.0',
+    },
+    {
       // engines.node is a floor, not a pin.
       matchManagers: ['npm'],
       matchDepTypes: ['engines'],
