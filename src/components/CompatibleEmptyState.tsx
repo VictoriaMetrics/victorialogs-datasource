@@ -15,9 +15,11 @@ export const CompatibleEmptyState: typeof EmptyState = (props) => {
 
   return (
     <Stack direction='column' alignItems='center' gap={1}>
-      <Text variant='h4' textAlignment='center'>
-        {message}
-      </Text>
+      {message && (
+        <Text variant='h4' textAlignment='center'>
+          {message}
+        </Text>
+      )}
       {children && (
         <Text color='secondary' textAlignment='center'>
           {children}

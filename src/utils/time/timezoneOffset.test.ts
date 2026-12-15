@@ -1,5 +1,3 @@
-import moment from 'moment-timezone';
-
 import { dateTimeForTimeZone, makeTimeRange, setTimeZoneResolver, TimeRange, toUtc } from '@grafana/data';
 
 import { formatOffsetDuration, getRangeStartOffsetMinutes } from './timezoneOffset';
@@ -34,14 +32,17 @@ describe('getRangeStartOffsetMinutes', () => {
   });
 
   describe('browser timezone', () => {
-    let guess: jest.SpyInstance;
+    let resolvedOptions: jest.SpyInstance;
 
     beforeEach(() => {
-      guess = jest.spyOn(moment.tz, 'guess').mockReturnValue('Europe/Berlin');
+      const browserOptions = Intl.DateTimeFormat().resolvedOptions();
+      resolvedOptions = jest
+        .spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
+        .mockReturnValue({ ...browserOptions, timeZone: 'Europe/Berlin' });
     });
 
     afterEach(() => {
-      guess.mockRestore();
+      resolvedOptions.mockRestore();
     });
 
     it('resolves the local timezone of the browser instead of trusting the UTC range', () => {
