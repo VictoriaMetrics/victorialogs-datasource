@@ -111,6 +111,24 @@ func TestCheckVictoriaLogsSupport(t *testing.T) {
 	f(http.StatusOK, `{"status":"success","data":{"version":"victoria-logs-20261105-heads-master"}}`, VictoriaLogsSupport{Version: "victoria-logs-20261105-heads-master", Supported: false}, "unknown", all)
 }
 
+func TestFetchVictoriaLogsVersionBehindCompressingProxy(t *testing.T) {
+	body := `{"status":"success","data":{"version":"` + minVersion(t) + `"}}`
+	proxy := newGzipProxy(t, http.StatusOK, body)
+	ctx := withBrowserAcceptEncoding(context.Background())
+
+	version, err := fetchVictoriaLogsVersion(ctx, newTenantInstance(t, proxy.URL))
+
+	if err != nil {
+		t.Fatalf("fetchVictoriaLogsVersion() error: %s", err)
+	}
+	if version != minVersion(t) {
+		t.Fatalf("got version %q, want %q", version, minVersion(t))
+	}
+	if got := proxy.gotAcceptEncoding(); got != "identity" {
+		t.Fatalf("VictoriaLogs got Accept-Encoding %q, want identity", got)
+	}
+}
+
 func TestCheckVictoriaLogsSupportHidesRequestError(t *testing.T) {
 	ctx := context.Background()
 	f := func(pluginCtx backend.PluginContext, wantReason string) {

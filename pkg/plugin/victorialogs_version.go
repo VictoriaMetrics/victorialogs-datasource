@@ -107,6 +107,9 @@ func fetchVictoriaLogsVersion(ctx context.Context, di *DatasourceInstance) (stri
 	if err != nil {
 		return "", fmt.Errorf("could not create request: %w", err)
 	}
+	// Grafana forwards the Accept-Encoding of the browser to a request that has none, and net/http
+	// does not unpack the response to a request with an explicit Accept-Encoding
+	req.Header.Set("Accept-Encoding", "identity")
 
 	resp, err := sendWithoutURLInError(di.httpClient, req)
 	if err != nil {

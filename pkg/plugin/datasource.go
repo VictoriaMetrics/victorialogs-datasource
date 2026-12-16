@@ -1,7 +1,6 @@
 package plugin
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -621,27 +620,17 @@ func (d *Datasource) VLAPIQuery(rw http.ResponseWriter, req *http.Request) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		body, err := readTruncatedErrorBody(resp.Body)
-		if err != nil {
-			d.logger.Error("Failed to read response body", "error", err)
-			writeError(rw, http.StatusInternalServerError, fmt.Errorf("failed to read response: %w", err))
-			return
-		}
 		d.logger.Error("VictoriaLogs returned error", "status", resp.StatusCode)
-		writeError(rw, statusForUpstreamResponse(resp.StatusCode), fmt.Errorf("VictoriaLogs returned status %d: %s", resp.StatusCode, body))
+		writeError(rw, statusForUpstreamResponse(resp.StatusCode), vlStatusError(resp))
 		return
 	}
 
-	rw.Header().Set("Content-Type", resp.Header.Get("Content-Type"))
-	if ce := resp.Header.Get("Content-Encoding"); ce != "" {
-		rw.Header().Set("Content-Encoding", ce)
-	}
-
-	rw.WriteHeader(http.StatusOK)
-	if _, err := io.Copy(rw, resp.Body); err != nil {
+	if err := copyVLResponse(rw, resp); err != nil {
 		d.logger.Error("Error streaming response", "error", err)
 	}
 }
+
+const noTenantsBody = `{}`
 
 func (d *Datasource) VLAPITenantIDs(rw http.ResponseWriter, req *http.Request) {
 	ctx := req.Context()
@@ -685,25 +674,17 @@ func (d *Datasource) VLAPITenantIDs(rw http.ResponseWriter, req *http.Request) {
 	}
 	defer resp.Body.Close()
 
-	bodyBytes, err := io.ReadAll(resp.Body)
-	if err != nil {
-		writeError(rw, statusForFailedUpstreamRequest(err), fmt.Errorf("failed to read http response body: %w", err))
-		return
-	}
-
-	rw.Header().Add("Content-Type", "application/json")
-	// VictoriaLogs returns error message with 200 status code for unsupported paths
-	// this hack is for the VictoriaLogs < 1.38.0 which doesn't support /select/tenant_ids endpoint
-	if bytes.Contains(bodyBytes, []byte("unsupported path requested:")) {
+	if resp.StatusCode != http.StatusOK {
+		// vmauth that enforces the tenants denies this path, so the settings page gets an empty list and no error
+		d.logger.Debug("VictoriaLogs returned no list of tenants", "status", resp.StatusCode)
+		rw.Header().Set("Content-Type", "application/json")
 		rw.WriteHeader(http.StatusOK)
-		_, err = rw.Write([]byte(`{}`))
+		_, _ = rw.Write([]byte(noTenantsBody))
 		return
 	}
 
-	rw.WriteHeader(http.StatusOK)
-	_, err = rw.Write(bodyBytes)
-	if err != nil {
-		log.DefaultLogger.Warn("Error writing response")
+	if err := copyVLResponse(rw, resp); err != nil {
+		d.logger.Error("Error streaming response", "error", err)
 	}
 }
 

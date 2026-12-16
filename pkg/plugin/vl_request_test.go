@@ -1,9 +1,13 @@
 package plugin
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
+	"github.com/grafana/grafana-plugin-sdk-go/backend/httpclient"
 )
 
 const (
@@ -183,6 +188,26 @@ func TestReadTruncatedErrorBody(t *testing.T) {
 	f(strings.Repeat("a", errorBodyLimitBytes+1), strings.Repeat("a", errorBodyLimitBytes))
 }
 
+func TestVLStatusError(t *testing.T) {
+	f := func(contentEncoding, body, want string) {
+		t.Helper()
+		resp := &http.Response{
+			StatusCode: http.StatusBadRequest,
+			Header:     http.Header{},
+			Body:       io.NopCloser(strings.NewReader(body)),
+		}
+		if contentEncoding != "" {
+			resp.Header.Set("Content-Encoding", contentEncoding)
+		}
+		if got := vlStatusError(resp).Error(); got != want {
+			t.Fatalf("vlStatusError() = %q, want %q", got, want)
+		}
+	}
+	f("", " bad query\n", "VictoriaLogs returned status 400: bad query")
+	f("gzip", "compressed bytes", "VictoriaLogs returned status 400")
+	f("zstd", "compressed bytes", "VictoriaLogs returned status 400")
+}
+
 func TestCheckHealthHidesResponseBodyAndRequestURL(t *testing.T) {
 	ctx := context.Background()
 	f := func(datasourceURL, wantMessage string) {
@@ -280,5 +305,156 @@ func TestURLParseErrorHidesDatasourceURL(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "secret") {
 		t.Fatalf("error %q exposes the datasource URL", err)
+	}
+}
+
+const browserAcceptEncoding = "gzip, deflate, br, zstd"
+
+// withBrowserAcceptEncoding makes the HTTP client send the Accept-Encoding of a browser, as the plugin SDK
+// does for a resource call: it adds the header only when the request does not have it
+func withBrowserAcceptEncoding(ctx context.Context) context.Context {
+	forward := func(opts httpclient.Options, next http.RoundTripper) http.RoundTripper {
+		if !opts.ForwardHTTPHeaders {
+			return next
+		}
+		return httpclient.RoundTripperFunc(func(req *http.Request) (*http.Response, error) {
+			if req.Header.Get("Accept-Encoding") == "" {
+				req.Header.Set("Accept-Encoding", browserAcceptEncoding)
+			}
+			return next.RoundTrip(req)
+		})
+	}
+	return httpclient.WithContextualMiddleware(ctx, httpclient.MiddlewareFunc(forward))
+}
+
+// gzipProxy is a VictoriaLogs stand-in behind a proxy that compresses the responses
+type gzipProxy struct {
+	*httptest.Server
+	mu             sync.Mutex
+	acceptEncoding string
+}
+
+// newGzipProxy answers every path with the status and the body. It gzips the body when the request accepts gzip
+func newGzipProxy(t *testing.T, status int, body string) *gzipProxy {
+	t.Helper()
+	proxy := &gzipProxy{}
+	proxy.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		acceptEncoding := r.Header.Get("Accept-Encoding")
+		proxy.mu.Lock()
+		proxy.acceptEncoding = acceptEncoding
+		proxy.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		if !strings.Contains(acceptEncoding, "gzip") {
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(body))
+			return
+		}
+		w.Header().Set("Content-Encoding", "gzip")
+		w.WriteHeader(status)
+		zw := gzip.NewWriter(w)
+		_, _ = zw.Write([]byte(body))
+		_ = zw.Close()
+	}))
+	t.Cleanup(proxy.Close)
+	return proxy
+}
+
+func (proxy *gzipProxy) gotAcceptEncoding() string {
+	proxy.mu.Lock()
+	defer proxy.mu.Unlock()
+	return proxy.acceptEncoding
+}
+
+func gunzip(t *testing.T, data []byte) string {
+	t.Helper()
+	zr, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("the body is not gzip: %s", err)
+	}
+	text, err := io.ReadAll(zr)
+	if err != nil {
+		t.Fatalf("failed to read the gzip body: %s", err)
+	}
+	return string(text)
+}
+
+// callResourceFromBrowser calls the handler as Grafana does for a request of a browser
+func callResourceFromBrowser(handler http.HandlerFunc, method, target, body, datasourceURL string) *httptest.ResponseRecorder {
+	ctx := backend.WithPluginContext(context.Background(), exportPluginContext(datasourceURL, tenantJSONData))
+	req := httptest.NewRequest(method, target, strings.NewReader(body)).WithContext(withBrowserAcceptEncoding(ctx))
+	rec := httptest.NewRecorder()
+	handler(rec, req)
+	return rec
+}
+
+const tenantIDsBody = `[{"account_id":7,"project_id":9}]`
+
+func TestTenantIDsPassCompressedBodyToBrowser(t *testing.T) {
+	proxy := newGzipProxy(t, http.StatusOK, tenantIDsBody)
+
+	rec := callResourceFromBrowser(NewDatasource().VLAPITenantIDs, http.MethodGet, tenantIDsTarget, "", proxy.URL)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("got status %d, want %d", rec.Code, http.StatusOK)
+	}
+	if got := rec.Header().Get("Content-Encoding"); got != "gzip" {
+		t.Fatalf("got Content-Encoding %q, want gzip", got)
+	}
+	if got := gunzip(t, rec.Body.Bytes()); got != tenantIDsBody {
+		t.Fatalf("got body %q, want %q", got, tenantIDsBody)
+	}
+}
+
+func TestTenantIDsPassPlainBodyToBrowser(t *testing.T) {
+	proxy := newGzipProxy(t, http.StatusOK, tenantIDsBody)
+	rec := httptest.NewRecorder()
+	ctx := backend.WithPluginContext(context.Background(), exportPluginContext(proxy.URL, tenantJSONData))
+	req := httptest.NewRequest(http.MethodGet, tenantIDsTarget, nil).WithContext(ctx)
+	req.Header.Set("Accept-Encoding", "identity")
+
+	NewDatasource().VLAPITenantIDs(rec, req)
+
+	if got := rec.Header().Get("Content-Encoding"); got != "" {
+		t.Fatalf("got Content-Encoding %q, want none", got)
+	}
+	if got := rec.Body.String(); got != tenantIDsBody {
+		t.Fatalf("got body %q, want %q", got, tenantIDsBody)
+	}
+}
+
+func TestTenantIDsAreEmptyWhenUpstreamDeniesThePath(t *testing.T) {
+	proxy := newGzipProxy(t, http.StatusForbidden, "access denied")
+
+	rec := callResourceFromBrowser(NewDatasource().VLAPITenantIDs, http.MethodGet, tenantIDsTarget, "", proxy.URL)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("got status %d, want %d", rec.Code, http.StatusOK)
+	}
+	if got := rec.Header().Get("Content-Encoding"); got != "" {
+		t.Fatalf("got Content-Encoding %q, want none", got)
+	}
+	if got := rec.Body.String(); got != noTenantsBody {
+		t.Fatalf("got body %q, want %q", got, noTenantsBody)
+	}
+}
+
+func TestVLAPIQueryErrorHasNoCompressedBody(t *testing.T) {
+	proxy := newGzipProxy(t, http.StatusBadRequest, "cannot parse query")
+
+	rec := callResourceFromBrowser(NewDatasource().VLAPIQuery, http.MethodPost, fieldNamesTarget, `{"query":"*"}`, proxy.URL)
+
+	assertStatusOnlyMessage(t, rec, http.StatusBadRequest)
+}
+
+func assertStatusOnlyMessage(t *testing.T, rec *httptest.ResponseRecorder, upstreamStatus int) {
+	t.Helper()
+	var payload struct {
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("the error response is not JSON: %s", err)
+	}
+	if want := fmt.Sprintf("VictoriaLogs returned status %d", upstreamStatus); payload.Message != want {
+		t.Fatalf("got message %q, want %q", payload.Message, want)
 	}
 }

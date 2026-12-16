@@ -39,6 +39,32 @@ func readTruncatedErrorBody(body io.Reader) (string, error) {
 	return strings.TrimSpace(string(text)), nil
 }
 
+// vlStatusError describes a response of VictoriaLogs with an error status. It has the text of the body
+// only when the body is not compressed: the plugin does not unpack the body of a response
+func vlStatusError(resp *http.Response) error {
+	statusErr := fmt.Errorf("VictoriaLogs returned status %d", resp.StatusCode)
+	if resp.Header.Get("Content-Encoding") != "" {
+		return statusErr
+	}
+	body, err := readTruncatedErrorBody(resp.Body)
+	if err != nil {
+		return statusErr
+	}
+	return fmt.Errorf("%w: %s", statusErr, body)
+}
+
+// copyVLResponse sends a successful response of VictoriaLogs to the browser as it is. A compressed body
+// stays compressed, and the Content-Encoding header tells the browser to unpack it
+func copyVLResponse(rw http.ResponseWriter, resp *http.Response) error {
+	rw.Header().Set("Content-Type", resp.Header.Get("Content-Type"))
+	if contentEncoding := resp.Header.Get("Content-Encoding"); contentEncoding != "" {
+		rw.Header().Set("Content-Encoding", contentEncoding)
+	}
+	rw.WriteHeader(http.StatusOK)
+	_, err := io.Copy(rw, resp.Body)
+	return err
+}
+
 // vlResponseError is an error response of VictoriaLogs. Its text is for the user: it can
 // have parts of the query and of the logs, so it must not go to the Grafana log
 type vlResponseError struct {
