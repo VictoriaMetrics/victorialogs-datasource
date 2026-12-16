@@ -9,6 +9,10 @@ github.com/VictoriaMetrics/metrics
 ## explicit; go 1.24.2
 github.com/VictoriaMetrics/metricsql
 github.com/VictoriaMetrics/metricsql/binaryop
+# github.com/andybalholm/brotli v1.3.0
+## explicit; go 1.22
+github.com/andybalholm/brotli
+github.com/andybalholm/brotli/matchfinder
 # github.com/apache/arrow-go/v18 v18.9.0
 ## explicit; go 1.26.0
 github.com/apache/arrow-go/v18/arrow
