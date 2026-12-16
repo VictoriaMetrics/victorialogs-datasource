@@ -103,6 +103,31 @@ func TestDecodedBody(t *testing.T) {
 	f("br", "br")
 }
 
+func TestDecodedBodyRejectsZstdWindowAboveLimit(t *testing.T) {
+	var packed bytes.Buffer
+	zw, err := zstd.NewWriter(&packed, zstd.WithWindowSize(2*zstdMaxWindowBytes))
+	if err != nil {
+		t.Fatal(err)
+	}
+	chunk := make([]byte, 1024*1024)
+	for written := 0; written < 2*zstdMaxWindowBytes; written += len(chunk) {
+		if _, err := zw.Write(chunk); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	body, err := decodedBody(encodedResponse(http.StatusOK, "zstd", packed.Bytes()))
+	if err != nil {
+		return
+	}
+	if _, err := io.ReadAll(body); err == nil {
+		t.Fatal("decodedBody() read a zstd frame with a window above the limit")
+	}
+}
+
 func TestDecodedBodyRejectsUnknownEncoding(t *testing.T) {
 	f := func(contentEncoding string) {
 		t.Helper()

@@ -117,6 +117,9 @@ func fetchVictoriaLogsVersion(ctx context.Context, di *DatasourceInstance) (stri
 		_ = resp.Body.Close()
 	}()
 
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("got response code %d from %s", resp.StatusCode, buildinfoPath)
+	}
 	decoded, err := decodedBody(resp)
 	if err != nil {
 		backend.Logger.Debug("VictoriaLogs version: failed to decode the response body", "err", err.Error())
@@ -129,9 +132,6 @@ func fetchVictoriaLogsVersion(ctx context.Context, di *DatasourceInstance) (stri
 	if err != nil {
 		backend.Logger.Debug("VictoriaLogs version: failed to read the response body", "err", err.Error())
 		return "", errVersionFetch
-	}
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("got response code %d from %s", resp.StatusCode, buildinfoPath)
 	}
 	// VictoriaLogs answers paths it does not know with 200 and a text body
 	var buildinfo struct {

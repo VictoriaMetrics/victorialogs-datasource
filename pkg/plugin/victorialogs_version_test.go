@@ -149,6 +149,22 @@ func TestFetchVictoriaLogsVersionFromProxyThatAlwaysCompresses(t *testing.T) {
 	f("br")
 }
 
+func TestFetchVictoriaLogsVersionReportsStatusOfUnreadableResponse(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Encoding", "compress")
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = w.Write([]byte("bad gateway"))
+	}))
+	t.Cleanup(srv.Close)
+
+	_, err := fetchVictoriaLogsVersion(context.Background(), newTenantInstance(t, srv.URL))
+
+	const want = "got response code 502 from /select/buildinfo"
+	if err == nil || err.Error() != want {
+		t.Fatalf("fetchVictoriaLogsVersion() error = %v, want %q", err, want)
+	}
+}
+
 func TestCheckVictoriaLogsSupportHidesRequestError(t *testing.T) {
 	ctx := context.Background()
 	f := func(pluginCtx backend.PluginContext, wantReason string) {
