@@ -2,7 +2,7 @@
 
 ## tip
 
-* BUGFIX: read the VictoriaLogs version and the list of tenants when a reverse proxy between Grafana and VictoriaLogs compresses the responses. Before, the query editor showed the `VictoriaLogs version is unknown` warning for a supported VictoriaLogs, and the list of tenants was empty. See [#826](https://github.com/VictoriaMetrics/victorialogs-datasource/issues/826).
+* BUGFIX: fix the false `VictoriaLogs version is unknown` warning, the empty list of tenants and the unreadable error messages when a reverse proxy compresses the responses of VictoriaLogs. See [#826](https://github.com/VictoriaMetrics/victorialogs-datasource/issues/826).
 
 ## v0.36.1
 

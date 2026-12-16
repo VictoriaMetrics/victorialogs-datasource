@@ -124,9 +124,29 @@ func TestFetchVictoriaLogsVersionBehindCompressingProxy(t *testing.T) {
 	if version != minVersion(t) {
 		t.Fatalf("got version %q, want %q", version, minVersion(t))
 	}
-	if got := proxy.gotAcceptEncoding(); got != "identity" {
-		t.Fatalf("VictoriaLogs got Accept-Encoding %q, want identity", got)
+	if got := proxy.gotAcceptEncoding(); got != browserAcceptEncoding {
+		t.Fatalf("VictoriaLogs got Accept-Encoding %q, want %q", got, browserAcceptEncoding)
 	}
+}
+
+func TestFetchVictoriaLogsVersionFromProxyThatAlwaysCompresses(t *testing.T) {
+	body := `{"status":"success","data":{"version":"` + minVersion(t) + `"}}`
+
+	f := func(encoding string) {
+		t.Helper()
+		srv := newAlwaysCompressingServer(t, http.StatusOK, encoding, body)
+		version, err := fetchVictoriaLogsVersion(context.Background(), newTenantInstance(t, srv.URL))
+		if err != nil {
+			t.Fatalf("fetchVictoriaLogsVersion() error for %s: %s", encoding, err)
+		}
+		if version != minVersion(t) {
+			t.Fatalf("got version %q for %s, want %q", version, encoding, minVersion(t))
+		}
+	}
+	f("gzip")
+	f("deflate")
+	f("zstd")
+	f("br")
 }
 
 func TestCheckVictoriaLogsSupportHidesRequestError(t *testing.T) {

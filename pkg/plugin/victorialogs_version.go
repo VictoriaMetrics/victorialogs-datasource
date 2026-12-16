@@ -107,9 +107,6 @@ func fetchVictoriaLogsVersion(ctx context.Context, di *DatasourceInstance) (stri
 	if err != nil {
 		return "", fmt.Errorf("could not create request: %w", err)
 	}
-	// Grafana forwards the Accept-Encoding of the browser to a request that has none, and net/http
-	// does not unpack the response to a request with an explicit Accept-Encoding
-	req.Header.Set("Accept-Encoding", "identity")
 
 	resp, err := sendWithoutURLInError(di.httpClient, req)
 	if err != nil {
@@ -120,7 +117,15 @@ func fetchVictoriaLogsVersion(ctx context.Context, di *DatasourceInstance) (stri
 		_ = resp.Body.Close()
 	}()
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, buildinfoBodyLimitBytes))
+	decoded, err := decodedBody(resp)
+	if err != nil {
+		backend.Logger.Debug("VictoriaLogs version: failed to decode the response body", "err", err.Error())
+		return "", fmt.Errorf("unexpected response from %s", buildinfoPath)
+	}
+	defer func() {
+		_ = decoded.Close()
+	}()
+	body, err := io.ReadAll(io.LimitReader(decoded, buildinfoBodyLimitBytes))
 	if err != nil {
 		backend.Logger.Debug("VictoriaLogs version: failed to read the response body", "err", err.Error())
 		return "", errVersionFetch

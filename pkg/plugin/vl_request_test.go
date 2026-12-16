@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -189,23 +188,23 @@ func TestReadTruncatedErrorBody(t *testing.T) {
 }
 
 func TestVLStatusError(t *testing.T) {
-	f := func(contentEncoding, body, want string) {
+	const withText = "VictoriaLogs returned status 400: bad query"
+	const statusOnly = "VictoriaLogs returned status 400"
+
+	f := func(contentEncoding string, body []byte, want string) {
 		t.Helper()
-		resp := &http.Response{
-			StatusCode: http.StatusBadRequest,
-			Header:     http.Header{},
-			Body:       io.NopCloser(strings.NewReader(body)),
-		}
-		if contentEncoding != "" {
-			resp.Header.Set("Content-Encoding", contentEncoding)
-		}
+		resp := encodedResponse(http.StatusBadRequest, contentEncoding, body)
 		if got := vlStatusError(resp).Error(); got != want {
-			t.Fatalf("vlStatusError() = %q, want %q", got, want)
+			t.Fatalf("vlStatusError() for %q = %q, want %q", contentEncoding, got, want)
 		}
 	}
-	f("", " bad query\n", "VictoriaLogs returned status 400: bad query")
-	f("gzip", "compressed bytes", "VictoriaLogs returned status 400")
-	f("zstd", "compressed bytes", "VictoriaLogs returned status 400")
+	f("", []byte(" bad query\n"), withText)
+	f("gzip", compressBody(t, "gzip", "bad query"), withText)
+	f("deflate", compressBody(t, "deflate", "bad query"), withText)
+	f("zstd", compressBody(t, "zstd", "bad query"), withText)
+	f("br", compressBody(t, "br", "bad query"), withText)
+	f("compress", []byte("bad query"), statusOnly)
+	f("gzip", []byte("not gzip"), statusOnly)
 }
 
 func TestCheckHealthHidesResponseBodyAndRequestURL(t *testing.T) {
@@ -405,15 +404,18 @@ func TestTenantIDsPassCompressedBodyToBrowser(t *testing.T) {
 	}
 }
 
-func TestTenantIDsPassPlainBodyToBrowser(t *testing.T) {
+func TestTenantIDsWithoutBrowserAcceptEncoding(t *testing.T) {
 	proxy := newGzipProxy(t, http.StatusOK, tenantIDsBody)
 	rec := httptest.NewRecorder()
 	ctx := backend.WithPluginContext(context.Background(), exportPluginContext(proxy.URL, tenantJSONData))
 	req := httptest.NewRequest(http.MethodGet, tenantIDsTarget, nil).WithContext(ctx)
-	req.Header.Set("Accept-Encoding", "identity")
 
 	NewDatasource().VLAPITenantIDs(rec, req)
 
+	// net/http asks for gzip and unpacks the body when the request has no Accept-Encoding
+	if got := proxy.gotAcceptEncoding(); got != "gzip" {
+		t.Fatalf("VictoriaLogs got Accept-Encoding %q, want gzip", got)
+	}
 	if got := rec.Header().Get("Content-Encoding"); got != "" {
 		t.Fatalf("got Content-Encoding %q, want none", got)
 	}
@@ -438,23 +440,19 @@ func TestTenantIDsAreEmptyWhenUpstreamDeniesThePath(t *testing.T) {
 	}
 }
 
-func TestVLAPIQueryErrorHasNoCompressedBody(t *testing.T) {
+func TestVLAPIQueryErrorHasTextOfCompressedBody(t *testing.T) {
 	proxy := newGzipProxy(t, http.StatusBadRequest, "cannot parse query")
 
 	rec := callResourceFromBrowser(NewDatasource().VLAPIQuery, http.MethodPost, fieldNamesTarget, `{"query":"*"}`, proxy.URL)
 
-	assertStatusOnlyMessage(t, rec, http.StatusBadRequest)
-}
-
-func assertStatusOnlyMessage(t *testing.T, rec *httptest.ResponseRecorder, upstreamStatus int) {
-	t.Helper()
+	const want = "VictoriaLogs returned status 400: cannot parse query"
 	var payload struct {
 		Message string `json:"message"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("the error response is not JSON: %s", err)
 	}
-	if want := fmt.Sprintf("VictoriaLogs returned status %d", upstreamStatus); payload.Message != want {
+	if payload.Message != want {
 		t.Fatalf("got message %q, want %q", payload.Message, want)
 	}
 }

@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/grafana/grafana-plugin-sdk-go/backend"
 )
 
 const errorBodyLimitBytes = 4096
@@ -39,18 +41,28 @@ func readTruncatedErrorBody(body io.Reader) (string, error) {
 	return strings.TrimSpace(string(text)), nil
 }
 
+// readErrorText reads the text of an error response, without the compression of the body
+func readErrorText(resp *http.Response) (string, error) {
+	body, err := decodedBody(resp)
+	if err != nil {
+		return "", err
+	}
+	defer func() {
+		_ = body.Close()
+	}()
+	return readTruncatedErrorBody(body)
+}
+
 // vlStatusError describes a response of VictoriaLogs with an error status. It has the text of the body
-// only when the body is not compressed: the plugin does not unpack the body of a response
+// when the plugin can read it, and only the status when it cannot
 func vlStatusError(resp *http.Response) error {
 	statusErr := fmt.Errorf("VictoriaLogs returned status %d", resp.StatusCode)
-	if resp.Header.Get("Content-Encoding") != "" {
-		return statusErr
-	}
-	body, err := readTruncatedErrorBody(resp.Body)
+	text, err := readErrorText(resp)
 	if err != nil {
+		backend.Logger.Debug("failed to read the error response of VictoriaLogs", "status", resp.StatusCode, "err", err.Error())
 		return statusErr
 	}
-	return fmt.Errorf("%w: %s", statusErr, body)
+	return fmt.Errorf("%w: %s", statusErr, text)
 }
 
 // copyVLResponse sends a successful response of VictoriaLogs to the browser as it is. A compressed body
