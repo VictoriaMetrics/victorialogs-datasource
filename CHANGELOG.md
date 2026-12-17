@@ -2,6 +2,14 @@
 
 ## tip
 
+* BREAKING: send the query args in the request body when the `HTTP method` of the datasource is `POST`. A long query no longer gets `414 Request-URI Too Large` from a proxy. If a proxy reads the query args from the URL, set the `HTTP method` to `GET`. See [#827](https://github.com/VictoriaMetrics/victorialogs-datasource/issues/827).
+* BREAKING: return an error when a `POST` request gets a `301`, `302` or `303` redirect, because such a redirect drops the request body. Set the final address as the datasource URL. See [#827](https://github.com/VictoriaMetrics/victorialogs-datasource/issues/827).
+* BREAKING: load the field names, field values and streams of the query editor with the `HTTP method` of the datasource. Before, these requests always used `POST`. See [#827](https://github.com/VictoriaMetrics/victorialogs-datasource/issues/827).
+
+* FEATURE: add the `HTTP method` setting to the datasource settings page. The default is `GET`. See [#827](https://github.com/VictoriaMetrics/victorialogs-datasource/issues/827).
+* FEATURE: show the status name, the cause and the response text of VictoriaLogs in the error of a failed request. Before, the error was `failed to make http request: 414`. See [#827](https://github.com/VictoriaMetrics/victorialogs-datasource/issues/827).
+
+* BUGFIX: keep the query args of the datasource URL in the field names, field values and streams requests of the query editor. See [#827](https://github.com/VictoriaMetrics/victorialogs-datasource/issues/827).
 * BUGFIX: fix the false `VictoriaLogs version is unknown` warning, the empty list of tenants and the unreadable error messages when a reverse proxy compresses the responses of VictoriaLogs. See [#826](https://github.com/VictoriaMetrics/victorialogs-datasource/issues/826).
 
 ## v0.36.1

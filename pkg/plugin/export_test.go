@@ -115,7 +115,7 @@ func TestParseExportQuery(t *testing.T) {
 	}
 }
 
-func TestExportQueryURL(t *testing.T) {
+func TestExportQueryTarget(t *testing.T) {
 	query := exportQuery{
 		Expr:               "error | fields _time, _msg",
 		ExtraFilters:       `{"level":"error"}`,
@@ -125,7 +125,7 @@ func TestExportQueryURL(t *testing.T) {
 		Format:             exportFormatCSV,
 	}
 
-	rawURL, err := query.url("http://vl:9428/prefix?token=abc", "tenant=1")
+	rawURL, err := targetURL(query.target("http://vl:9428/prefix?token=abc", "tenant=1"))
 	if err != nil {
 		t.Fatalf("unexpected error: %s", err)
 	}
@@ -152,7 +152,7 @@ func TestExportQueryURL(t *testing.T) {
 
 	t.Run("JSON lines without filters", func(t *testing.T) {
 		query := exportQuery{Expr: "*", StartMs: 1, EndMs: 2, Format: exportFormatJSONLines}
-		rawURL, err := query.url("http://vl:9428", "")
+		rawURL, err := targetURL(query.target("http://vl:9428", ""))
 		if err != nil {
 			t.Fatalf("unexpected error: %s", err)
 		}
@@ -169,7 +169,7 @@ func TestExportQueryURL(t *testing.T) {
 
 	t.Run("ignores the limit, the format and the sort direction of the datasource settings", func(t *testing.T) {
 		query := exportQuery{Expr: "*", StartMs: 1, EndMs: 2, Format: exportFormatJSONLines}
-		rawURL, err := query.url("http://vl:9428?limit=5&sort_direction=asc", "limit=10&format=csv&sort_direction=desc&tenant=1")
+		rawURL, err := targetURL(query.target("http://vl:9428?limit=5&sort_direction=asc", "limit=10&format=csv&sort_direction=desc&tenant=1"))
 		if err != nil {
 			t.Fatalf("unexpected error: %s", err)
 		}
@@ -191,7 +191,7 @@ func TestExportQueryURL(t *testing.T) {
 			IntervalMs: 30000,
 			Format:     exportFormatJSONLines,
 		}
-		rawURL, err := query.url("http://vl:9428", "")
+		rawURL, err := targetURL(query.target("http://vl:9428", ""))
 		if err != nil {
 			t.Fatalf("unexpected error: %s", err)
 		}
@@ -206,13 +206,13 @@ func TestExportQueryURL(t *testing.T) {
 	})
 
 	t.Run("blank datasource URL", func(t *testing.T) {
-		if _, err := query.url("", ""); err == nil {
+		if _, err := targetURL(query.target("", "")); err == nil {
 			t.Fatal("expected an error")
 		}
 	})
 
 	t.Run("invalid custom query parameters", func(t *testing.T) {
-		if _, err := query.url("http://vl:9428", "a=%zz"); err == nil {
+		if _, err := targetURL(query.target("http://vl:9428", "a=%zz")); err == nil {
 			t.Fatal("expected an error")
 		}
 	})
@@ -313,6 +313,9 @@ func TestVLExportLogs(t *testing.T) {
 	t.Run("proxies the response as an attachment", func(t *testing.T) {
 		var upstreamReq *http.Request
 		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if err := r.ParseForm(); err != nil {
+				t.Errorf("the upstream got a form that it cannot parse: %s", err)
+			}
 			upstreamReq = r.Clone(context.Background())
 			w.Header().Set("Content-Type", "text/csv")
 			_, _ = w.Write([]byte("_time,_msg\n1,error\n"))
@@ -340,16 +343,18 @@ func TestVLExportLogs(t *testing.T) {
 		if upstreamReq.URL.Path != instantQueryPath {
 			t.Fatalf("unexpected upstream path %q", upstreamReq.URL.Path)
 		}
-		wantQuery := url.Values{
-			"tenant":        {"1"},
+		if got := upstreamReq.URL.Query().Encode(); got != "tenant=1" {
+			t.Fatalf("got upstream query %q, want only the custom query parameters", got)
+		}
+		wantForm := url.Values{
 			"query":         {"error"},
 			"start":         {"1000000000"},
 			"end":           {"2000000000"},
 			"extra_filters": {`{"level":"error"}`},
 			"format":        {"csv"},
 		}
-		if got := upstreamReq.URL.Query().Encode(); got != wantQuery.Encode() {
-			t.Fatalf("got upstream query %q, want %q", got, wantQuery.Encode())
+		if got := upstreamReq.PostForm.Encode(); got != wantForm.Encode() {
+			t.Fatalf("got upstream form %q, want %q", got, wantForm.Encode())
 		}
 		if got := upstreamReq.Header.Get(accountIDHeader); got != "7" {
 			t.Fatalf("got %s %q, want 7", accountIDHeader, got)
