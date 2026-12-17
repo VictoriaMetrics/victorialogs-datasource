@@ -7,6 +7,7 @@ import { selectors } from '@grafana/e2e-selectors';
 import { useTheme2, ReactMonacoEditor, monacoTypes } from '@grafana/ui';
 
 import { Props } from './MonacoQueryFieldProps';
+import { createQueryInput } from './queryInputBridge';
 
 const options: monacoTypes.editor.IStandaloneEditorConstructionOptions = {
   codeLens: false,
@@ -16,6 +17,7 @@ const options: monacoTypes.editor.IStandaloneEditorConstructionOptions = {
   fixedOverflowWidgets: true,
   folding: false,
   fontSize: 14,
+  inlineSuggest: { enabled: true },
   lineDecorationsWidth: 8, // used as "padding-left"
   lineNumbers: 'off',
   minimap: { enabled: false },
@@ -36,6 +38,8 @@ const options: monacoTypes.editor.IStandaloneEditorConstructionOptions = {
   },
   scrollBeyondLastLine: false,
   suggestFontSize: 12,
+  // The words of the query are not suggestions: the suggestions panel owns the arrow, Enter, Tab and Escape keys
+  wordBasedSuggestions: false,
   wordWrap: 'on',
 };
 
@@ -55,23 +59,24 @@ const getStyles = (theme: GrafanaTheme2, placeholder: string) => {
       border: 1px solid ${theme.components.input.borderColor};
       overflow: hidden;
     `,
-    placeholder: css`
-      ::after {
-        content: '${placeholder}';
-        font-family: ${theme.typography.fontFamilyMonospace};
-        opacity: 0.3;
-      }
-    `,
+    placeholder: css({
+      '&::after': {
+        content: `'${placeholder}'`,
+        fontFamily: theme.typography.fontFamilyMonospace,
+        opacity: 0.3,
+      },
+    }),
   };
 };
 
 const MonacoQueryField = (props: Props) => {
   // we need only one instance of `overrideServices` during the lifetime of the react component
   const containerRef = useRef<HTMLDivElement>(null);
-  const { onBlur, onRunQuery, initialValue, placeholder, readOnly } = props;
+  const { onBlur, onRunQuery, initialValue, placeholder, readOnly, onInputReady } = props;
 
   const onRunQueryRef = useLatest(onRunQuery);
   const onBlurRef = useLatest(onBlur);
+  const onInputReadyRef = useLatest(onInputReady);
 
   const theme = useTheme2();
   const styles = getStyles(theme, placeholder);
@@ -109,12 +114,14 @@ const MonacoQueryField = (props: Props) => {
           editor.onDidContentSizeChange(updateElementHeight);
           updateElementHeight();
 
+          const runQuery = () => onRunQueryRef.current(editor.getValue() || '');
+
           // handle: shift + enter
           editor.addAction({
             id: 'execute-shift-enter',
             label: 'Execute',
             keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.Enter],
-            run: () => onRunQueryRef.current(editor.getValue() || '')
+            run: runQuery
           });
 
           /* Something in this configuration of monaco doesn't bubble up [mod]+K, which the
@@ -123,6 +130,9 @@ const MonacoQueryField = (props: Props) => {
           editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyK, function () {
             global.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true }));
           });
+
+          let hasGhostText = false;
+          let updatePlaceholder = () => {};
 
           if (placeholder) {
             const placeholderDecorators = [
@@ -147,12 +157,28 @@ const MonacoQueryField = (props: Props) => {
                 return;
               }
 
-              const newDecorators = model.getValueLength() === 0 ? placeholderDecorators : [];
+              const isPlaceholderShown = model.getValueLength() === 0 && !hasGhostText;
+              const newDecorators = isPlaceholderShown ? placeholderDecorators : [];
               decorators = model.deltaDecorations(decorators, newDecorators);
             };
 
             checkDecorators();
             editor.onDidChangeModelContent(checkDecorators);
+            updatePlaceholder = checkDecorators;
+          }
+
+          const onGhostTextChange = (nextHasGhostText: boolean) => {
+            hasGhostText = nextHasGhostText;
+            updatePlaceholder();
+          };
+
+          const anchor = containerRef.current;
+          const queryInput =
+            anchor && !readOnly
+              ? createQueryInput({ editor, monaco, anchor, runQuery, onGhostTextChange })
+              : undefined;
+          if (queryInput) {
+            onInputReadyRef.current?.(queryInput);
           }
         }}
       />
