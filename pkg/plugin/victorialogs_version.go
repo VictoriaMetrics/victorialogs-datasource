@@ -108,7 +108,7 @@ func fetchVictoriaLogsVersion(ctx context.Context, di *DatasourceInstance) (stri
 		return "", fmt.Errorf("could not create request: %w", err)
 	}
 
-	resp, err := sendWithoutURLInError(di.httpClient, req)
+	resp, err := sendOnce(di.httpClient, req)
 	if err != nil {
 		backend.Logger.Debug("VictoriaLogs version: the request failed", "err", err.Error())
 		return "", errVersionFetch

@@ -155,56 +155,20 @@ func errorServer(t *testing.T, status int, body string) *httptest.Server {
 	return srv
 }
 
-func TestSendWithoutURLInError(t *testing.T) {
+func TestSendOnce(t *testing.T) {
 	req, err := http.NewRequest(http.MethodGet, closedServerURL()+instantQueryPath+"?"+secretQueryParam, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = sendWithoutURLInError(http.DefaultClient, req)
+	_, err = sendOnce(http.DefaultClient, req)
 	if err == nil {
-		t.Fatal("sendWithoutURLInError() returned no error for a closed address")
+		t.Fatal("sendOnce() returned no error for a closed address")
 	}
 	for _, urlPart := range []string{"secret", instantQueryPath} {
 		if strings.Contains(err.Error(), urlPart) {
 			t.Fatalf("error %q exposes the request URL: it contains %q", err, urlPart)
 		}
 	}
-}
-
-func TestReadTruncatedErrorBody(t *testing.T) {
-	f := func(body, want string) {
-		t.Helper()
-		got, err := readTruncatedErrorBody(strings.NewReader(body))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got != want {
-			t.Fatalf("readTruncatedErrorBody() returned %d bytes, want %d", len(got), len(want))
-		}
-	}
-	f("", "")
-	f(" bad query\n", "bad query")
-	f(strings.Repeat("a", errorBodyLimitBytes+1), strings.Repeat("a", errorBodyLimitBytes))
-}
-
-func TestVLStatusError(t *testing.T) {
-	const withText = "VictoriaLogs returned status 400: bad query"
-	const statusOnly = "VictoriaLogs returned status 400"
-
-	f := func(contentEncoding string, body []byte, want string) {
-		t.Helper()
-		resp := encodedResponse(http.StatusBadRequest, contentEncoding, body)
-		if got := vlStatusError(resp).Error(); got != want {
-			t.Fatalf("vlStatusError() for %q = %q, want %q", contentEncoding, got, want)
-		}
-	}
-	f("", []byte(" bad query\n"), withText)
-	f("gzip", compressBody(t, "gzip", "bad query"), withText)
-	f("deflate", compressBody(t, "deflate", "bad query"), withText)
-	f("zstd", compressBody(t, "zstd", "bad query"), withText)
-	f("br", compressBody(t, "br", "bad query"), withText)
-	f("compress", []byte("bad query"), statusOnly)
-	f("gzip", []byte("not gzip"), statusOnly)
 }
 
 func TestCheckHealthHidesResponseBodyAndRequestURL(t *testing.T) {

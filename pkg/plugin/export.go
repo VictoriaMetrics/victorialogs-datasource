@@ -177,7 +177,7 @@ func (di *DatasourceInstance) openExport(ctx context.Context, reqURL string) (*h
 	if err != nil {
 		return nil, fmt.Errorf("failed to create new request with context: %w", err)
 	}
-	resp, err := sendWithoutURLInError(di.httpStreamingClient, req)
+	resp, err := sendOnce(di.httpStreamingClient, req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to make http request: %w", err)
 	}
