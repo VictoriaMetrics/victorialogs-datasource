@@ -109,7 +109,7 @@ func TestRequestsToVictoriaLogsCarryTenantHeaders(t *testing.T) {
 	})
 
 	f("export", instantQueryPath, func(t *testing.T, rec *headerRecorder) {
-		resp, err := newTenantInstance(t, rec.URL).openExport(ctx, rec.URL+instantQueryPath)
+		resp, err := newTenantInstance(t, rec.URL).openExport(ctx, urlTarget(t, rec.URL+instantQueryPath))
 		if err == nil {
 			_ = resp.Body.Close()
 		}
@@ -128,6 +128,30 @@ func TestTenantIDsRequestHasNoTenantHeaders(t *testing.T) {
 	accountID, projectID := rec.tenantOf(t, tenantIDsTarget)
 	if accountID != "" || projectID != "" {
 		t.Fatalf("got tenant %q:%q, want no tenant headers", accountID, projectID)
+	}
+}
+
+func TestTenantIDsRequestKeepsQueryOfDatasourceURL(t *testing.T) {
+	// url.Values cannot hold "flag" without "=" and drops "x=a;b", so the plugin must not parse this query
+	const datasourceQuery = "b=2&a=1&flag&x=a;b"
+
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		var gotQuery, gotContentType string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotQuery = r.URL.RawQuery
+			gotContentType = r.Header.Get("Content-Type")
+			_, _ = w.Write([]byte(`[]`))
+		}))
+
+		callResourceHandler(NewDatasource().VLAPITenantIDs, method, tenantIDsTarget, "", srv.URL+"?"+datasourceQuery)
+		srv.Close()
+
+		if gotQuery != datasourceQuery {
+			t.Fatalf("%s: VictoriaLogs got the query %q, want %q", method, gotQuery, datasourceQuery)
+		}
+		if gotContentType != "" {
+			t.Fatalf("%s: VictoriaLogs got Content-Type %q, want none", method, gotContentType)
+		}
 	}
 }
 
@@ -184,8 +208,31 @@ func TestCheckHealthHidesResponseBodyAndRequestURL(t *testing.T) {
 			t.Fatalf("CheckHealth() = %v %q, want the error %q", res.Status, res.Message, wantMessage)
 		}
 	}
-	f(errorServer(t, http.StatusBadGateway, secretLogLine).URL, "got response code 502 from VictoriaLogs")
+	f(errorServer(t, http.StatusBadGateway, secretLogLine).URL, "VictoriaLogs or a proxy in front of it returned status 502 (Bad Gateway): the proxy cannot connect to VictoriaLogs")
 	f(closedServerURL()+"/?tenant=7", "could not connect to VictoriaLogs")
+}
+
+func TestQueryErrorHasVictoriaLogsTextForOtherStatuses(t *testing.T) {
+	const overloaded = "couldn't start executing the request in 10 seconds"
+	srv := errorServer(t, http.StatusServiceUnavailable, overloaded)
+	instance := newInstance(t, srv.URL, `{}`)
+
+	f := func(isStream bool, wantText bool) {
+		t.Helper()
+		_, err := instance.datasourceQuery(context.Background(), &Query{Expr: "error"}, isStream)
+		if err == nil {
+			t.Fatal("datasourceQuery() returned no error for the 503 status")
+		}
+		if !strings.Contains(err.Error(), "503 (Service Unavailable)") {
+			t.Fatalf("the error %q does not name the status", err)
+		}
+		if got := strings.Contains(err.Error(), overloaded); got != wantText {
+			t.Fatalf("isStream=%t: the error %q has the text of VictoriaLogs: %t, want %t", isStream, err, got, wantText)
+		}
+	}
+	f(false, true)
+	// Grafana writes the error of live tailing to its log
+	f(true, false)
 }
 
 func TestQueryErrorKeepsVictoriaLogsText(t *testing.T) {
@@ -409,7 +456,7 @@ func TestVLAPIQueryErrorHasTextOfCompressedBody(t *testing.T) {
 
 	rec := callResourceFromBrowser(NewDatasource().VLAPIQuery, http.MethodPost, fieldNamesTarget, `{"query":"*"}`, proxy.URL)
 
-	const want = "VictoriaLogs returned status 400: cannot parse query"
+	const want = "VictoriaLogs or a proxy in front of it returned status 400 (Bad Request): cannot parse query"
 	var payload struct {
 		Message string `json:"message"`
 	}

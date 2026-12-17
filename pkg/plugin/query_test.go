@@ -7,7 +7,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 )
 
-func TestQuery_getQueryURL(t *testing.T) {
+func TestQuery_queryTarget(t *testing.T) {
 	type opts struct {
 		RefID              string
 		Expr               string
@@ -43,13 +43,13 @@ func TestQuery_getQueryURL(t *testing.T) {
 			FieldsLimit:        opts.FieldsLimit,
 			Direction:          opts.Direction,
 		}
-		got, err := q.getQueryURL(opts.rawURL, opts.queryParams)
+		got, err := targetURL(q.queryTarget(opts.rawURL, opts.queryParams))
 		if (err != nil) != opts.wantErr {
-			t.Errorf("getQueryURL() error = %v, wantErr %v", err, opts.wantErr)
+			t.Errorf("queryTarget() error = %v, wantErr %v", err, opts.wantErr)
 			return
 		}
 		if got != opts.want {
-			t.Errorf("getQueryURL() got = %v, want %v", got, opts.want)
+			t.Errorf("queryTarget() got = %v, want %v", got, opts.want)
 		}
 	}
 
@@ -608,7 +608,7 @@ func TestQuery_getQueryURL(t *testing.T) {
 	f(o)
 }
 
-func TestQuery_queryTailURL(t *testing.T) {
+func TestQuery_tailTarget(t *testing.T) {
 	type opts struct {
 		RefID              string
 		Expr               string
@@ -635,13 +635,13 @@ func TestQuery_queryTailURL(t *testing.T) {
 			ExtraFilters:       opts.ExtraFilters,
 			ExtraStreamFilters: opts.ExtraStreamFilters,
 		}
-		got, err := q.queryTailURL(opts.rawURL, opts.queryParams)
+		got, err := targetURL(q.tailTarget(opts.rawURL, opts.queryParams))
 		if (err != nil) != opts.wantErr {
-			t.Errorf("queryTailURL() error = %v, wantErr %v", err, opts.wantErr)
+			t.Errorf("tailTarget() error = %v, wantErr %v", err, opts.wantErr)
 			return
 		}
 		if got != opts.want {
-			t.Errorf("queryTailURL() got = %v, want %v", got, opts.want)
+			t.Errorf("tailTarget() got = %v, want %v", got, opts.want)
 		}
 	}
 

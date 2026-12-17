@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -102,6 +103,8 @@ func newDatasourceInstance(ctx context.Context, settings backend.DataSourceInsta
 		logger.Error("error initializing HTTP client", "error", err)
 		return nil, err
 	}
+	cl.CheckRedirect = keepFormArgs
+	strCl.CheckRedirect = keepFormArgs
 
 	var dstSettings DataSourceInstanceSettings
 	if dstSettings, err = buildDatasourceSettings(settings); err != nil {
@@ -394,7 +397,7 @@ func getQueryFromRaw(data json.RawMessage, forAlerting bool) (*Query, error) {
 
 // datasourceQuery process the query to the datasource and returns the result.
 func (di *DatasourceInstance) datasourceQuery(ctx context.Context, q *Query, isStream bool) (io.ReadCloser, error) {
-	reqURL, err := q.getQueryURL(di.settings.URL, di.grafanaSettings.QueryParams)
+	target, err := q.queryTarget(di.settings.URL, di.grafanaSettings.QueryParams)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request URL: %w", err)
 	}
@@ -402,7 +405,7 @@ func (di *DatasourceInstance) datasourceQuery(ctx context.Context, q *Query, isS
 	var client *http.Client
 	if isStream {
 		client = di.httpStreamingClient
-		reqURL, err = q.queryTailURL(di.settings.URL, di.grafanaSettings.QueryParams)
+		target, err = q.tailTarget(di.settings.URL, di.grafanaSettings.QueryParams)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create request URL: %w", err)
 		}
@@ -410,7 +413,7 @@ func (di *DatasourceInstance) datasourceQuery(ctx context.Context, q *Query, isS
 		client = di.httpClient
 	}
 
-	resp, err := di.sendWithRetry(ctx, client, di.grafanaSettings.HTTPMethod, reqURL, firstByteDeadline(q))
+	resp, err := di.sendWithRetry(ctx, client, target, firstByteDeadline(q))
 	if err != nil {
 		return nil, err
 	}
@@ -424,7 +427,7 @@ func (di *DatasourceInstance) datasourceQuery(ctx context.Context, q *Query, isS
 		case http.StatusBadRequest:
 			return nil, newVLResponseError(resp.StatusCode, parseStringResponseError(resp.Body))
 		default:
-			return nil, fmt.Errorf("failed to make http request: %d", resp.StatusCode)
+			return nil, queryStatusError(resp, isStream)
 		}
 	}
 
@@ -436,6 +439,15 @@ func (di *DatasourceInstance) datasourceQuery(ctx context.Context, q *Query, isS
 	}
 
 	return resp.Body, nil
+}
+
+// queryStatusError has the text of the response for a query. Grafana writes the error
+// of live tailing to its log, so that error has only the status
+func queryStatusError(resp *http.Response, isStream bool) error {
+	if isStream {
+		return statusError(resp)
+	}
+	return statusErrorWithBody(resp)
 }
 
 // query sends a query to the datasource and returns the result.
@@ -552,8 +564,9 @@ func (d *Datasource) VLAPIQuery(rw http.ResponseWriter, req *http.Request) {
 		return
 	}
 	u.Path = path.Join(u.Path, req.URL.Path)
-	u.RawQuery = fieldsQuery.queryParams().Encode()
-	resp, err := di.sendWithRetry(ctx, di.httpClient, req.Method, u.String(), noFirstByteDeadline)
+	target := newURLTarget(u)
+	maps.Copy(target.args, fieldsQuery.queryParams())
+	resp, err := di.sendWithRetry(ctx, di.httpClient, target, noFirstByteDeadline)
 	if errors.Is(err, errBuildRequest) {
 		writeError(rw, http.StatusBadRequest, err)
 		return
@@ -566,7 +579,7 @@ func (d *Datasource) VLAPIQuery(rw http.ResponseWriter, req *http.Request) {
 
 	if resp.StatusCode != http.StatusOK {
 		d.logger.Error("VictoriaLogs returned error", "status", resp.StatusCode)
-		writeError(rw, statusForUpstreamResponse(resp.StatusCode), vlStatusError(resp))
+		writeError(rw, statusForUpstreamResponse(resp.StatusCode), statusErrorWithBody(resp))
 		return
 	}
 
@@ -601,7 +614,7 @@ func (d *Datasource) VLAPITenantIDs(rw http.ResponseWriter, req *http.Request) {
 		return
 	}
 	u.Path = path.Join(u.Path, req.URL.Path)
-	newReq, err := di.newVLRequest(ctx, req.Method, u.String())
+	newReq, err := di.newRequestWithHeaders(ctx, req.Method, u.String(), nil)
 	if err != nil {
 		writeError(rw, http.StatusBadRequest, fmt.Errorf("failed to create new request with context: %w", err))
 		return
@@ -819,22 +832,21 @@ func checkHealthWithInstance(ctx context.Context, di *DatasourceInstance) (*back
 	}
 	u.Path = path.Join(u.Path, instantQueryPath)
 
-	values := u.Query()
-	values.Set("query", "*")
-	values.Set("limit", "1")
-	values.Set("start", "-5m")
+	target := newURLTarget(u)
+	target.args.Set("query", "*")
+	target.args.Set("limit", "1")
+	target.args.Set("start", "-5m")
 	// An explicit upper bound is required: without `end`, VictoriaLogs defaults
 	// it to the maximum int64 nanosecond timestamp (year 2262), so instances
 	// running with -search.maxQueryTimeRange reject the health check with 400.
-	values.Set("end", "now")
-	u.RawQuery = values.Encode()
+	target.args.Set("end", "now")
 
 	method := di.grafanaSettings.HTTPMethod
 	if method == "" {
 		method = http.MethodGet
 	}
 
-	r, err := di.newVLRequest(ctx, method, u.String())
+	r, err := di.newVLRequest(ctx, method, target)
 	if err != nil {
 		return newHealthCheckErrorf("could not create request: %s", err), nil
 	}
@@ -851,7 +863,7 @@ func checkHealthWithInstance(ctx context.Context, di *DatasourceInstance) (*back
 		}
 	}()
 	if resp.StatusCode != http.StatusOK {
-		return newHealthCheckErrorf("got response code %d from VictoriaLogs", resp.StatusCode), nil
+		return newHealthCheckErrorf("%s", statusError(resp)), nil
 	}
 	support := checkVictoriaLogsSupport(ctx, di)
 	switch {

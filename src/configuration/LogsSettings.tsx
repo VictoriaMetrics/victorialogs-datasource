@@ -1,19 +1,26 @@
-import React, { SyntheticEvent, useMemo } from 'react';
+import React, { SyntheticEvent } from 'react';
 
 import { SelectableValue } from '@grafana/data';
-import { InlineField, Input, Stack, Text } from '@grafana/ui';
+import { InlineField, Input, Select, Stack, Text } from '@grafana/ui';
 
 import { Options } from '../types';
 
 import { PropsConfigEditor } from './ConfigEditor';
 import { getValueFromEventItem } from './utils';
 
+const HTTP_METHOD_OPTIONS: Array<SelectableValue<string>> = [
+  { value: 'POST', label: 'POST' },
+  { value: 'GET', label: 'GET' },
+];
+
+// The backend sends a GET request when the datasource has no httpMethod
+const BACKEND_DEFAULT_HTTP_METHOD = 'GET';
+
 export const getDefaultVmuiUrl = (serverUrl = '') => `${serverUrl.replace(/\/$/, '')}/select/vmui/#/`;
 
 export const LogsSettings = (props: PropsConfigEditor) => {
   const { options, onOptionsChange } = props;
-
-  const optionsWithHttpMethod = useMemo(() => getOptionsWithHttpMethod(options), [options]);
+  const httpMethod = options.jsonData.httpMethod || BACKEND_DEFAULT_HTTP_METHOD;
 
   return (
     <Stack direction='column' gap={2}>
@@ -24,6 +31,22 @@ export const LogsSettings = (props: PropsConfigEditor) => {
       <div className='gf-form-group'>
         <div className='gf-form max-width-30'>
           <InlineField
+            label='HTTP method'
+            labelWidth={28}
+            tooltip='With POST, the plugin sends the query args in the request body, so a long query does not exceed the URL limit of a proxy. Select GET if a proxy reads the query args from the URL or does not allow POST requests.'
+            interactive={true}
+          >
+            <Select
+              aria-label='HTTP method'
+              className='width-25'
+              options={HTTP_METHOD_OPTIONS}
+              value={HTTP_METHOD_OPTIONS.find((option) => option.value === httpMethod)}
+              onChange={onChangeHandler('httpMethod', options, onOptionsChange)}
+            />
+          </InlineField>
+        </div>
+        <div className='gf-form max-width-30'>
+          <InlineField
             label='Custom query parameters'
             labelWidth={28}
             tooltip='Add Custom parameters to all queries.'
@@ -31,8 +54,8 @@ export const LogsSettings = (props: PropsConfigEditor) => {
           >
             <Input
               className='width-25'
-              value={optionsWithHttpMethod.jsonData.customQueryParameters}
-              onChange={onChangeHandler('customQueryParameters', optionsWithHttpMethod, onOptionsChange)}
+              value={options.jsonData.customQueryParameters}
+              onChange={onChangeHandler('customQueryParameters', options, onOptionsChange)}
               spellCheck={false}
               placeholder='Example: max_source_resolution=5m&timeout=10'
             />
@@ -46,29 +69,16 @@ export const LogsSettings = (props: PropsConfigEditor) => {
           >
             <Input
               className='width-25'
-              value={optionsWithHttpMethod.jsonData.vmuiUrl}
-              onChange={onChangeHandler('vmuiUrl', optionsWithHttpMethod, onOptionsChange)}
+              value={options.jsonData.vmuiUrl}
+              onChange={onChangeHandler('vmuiUrl', options, onOptionsChange)}
               spellCheck={false}
-              placeholder={getDefaultVmuiUrl(optionsWithHttpMethod.url)}
+              placeholder={getDefaultVmuiUrl(options.url)}
             />
           </InlineField>
         </div>
       </div>
     </Stack>
   );
-};
-
-const getOptionsWithHttpMethod = (options: PropsConfigEditor['options']): PropsConfigEditor['options'] => {
-  // We are explicitly adding httpMethod so it is correctly displayed in dropdown. This way, it is more predictable for users.
-  return !options.jsonData.httpMethod
-    ? {
-      ...options,
-      jsonData: {
-        ...options.jsonData,
-        httpMethod: 'POST',
-      },
-    }
-    : options;
 };
 
 const onChangeHandler =

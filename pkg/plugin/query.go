@@ -3,7 +3,6 @@ package plugin
 import (
 	"fmt"
 	"net/url"
-	"path"
 	"regexp"
 	"sort"
 	"strconv"
@@ -65,81 +64,65 @@ type Query struct {
 	// Direction is the sort order of a logs query with a limit: "asc" for the oldest matching
 	// logs, "desc" for the most recent ones. Anything else leaves it to VictoriaLogs.
 	Direction   string `json:"direction"`
-	url         *url.URL
-	ForAlerting bool `json:"-"`
+	ForAlerting bool   `json:"-"`
 }
 
-// GetQueryURL calculates step and clear expression from template variables,
-// and after builds query url depends on query type
-func (q *Query) getQueryURL(rawURL string, queryParams string) (string, error) {
-	if rawURL == "" {
-		return "", fmt.Errorf("url can't be blank")
-	}
-	u, err := url.Parse(rawURL)
+// queryTarget calculates step and clear expression from template variables,
+// and after builds the request target depends on query type
+func (q *Query) queryTarget(rawURL string, queryParams string) (vlRequestTarget, error) {
+	target, err := newSettingsTarget(rawURL, queryParams, q.apiPath())
 	if err != nil {
-		return "", fmt.Errorf("failed to parse datasource url: %s", withoutRequestURL(err))
-	}
-	params, err := url.ParseQuery(queryParams)
-	if err != nil {
-		return "", fmt.Errorf("failed to parse query params: %s", err.Error())
+		return vlRequestTarget{}, err
 	}
 
-	q.addExtraFilters(params)
-
-	q.url = u
+	q.addExtraFilters(target.args)
 
 	switch q.QueryType {
 	case QueryTypeStats:
-		return q.statsQueryURL(params), nil
+		q.setStatsQueryArgs(target.args)
 	case QueryTypeStatsRange:
 		minInterval, err := q.calculateMinInterval()
 		if err != nil {
-			return "", fmt.Errorf("failed to calculate minimal interval: %w", err)
+			return vlRequestTarget{}, fmt.Errorf("failed to calculate minimal interval: %w", err)
 		}
-		return q.statsQueryRangeURL(params, minInterval), nil
+		q.setStatsQueryRangeArgs(target.args, minInterval)
 	case QueryTypeHits:
 		minInterval, err := q.calculateMinInterval()
 		if err != nil {
-			return "", fmt.Errorf("failed to calculate minimal interval: %w", err)
+			return vlRequestTarget{}, fmt.Errorf("failed to calculate minimal interval: %w", err)
 		}
-		return q.hitsQueryURL(params, minInterval), nil
+		q.setHitsQueryArgs(target.args, minInterval)
 	default:
-		return q.queryInstantURL(params), nil
+		q.setInstantQueryArgs(target.args)
+	}
+	return target, nil
+}
+
+func (q *Query) apiPath() string {
+	switch q.QueryType {
+	case QueryTypeStats:
+		return statsQueryPath
+	case QueryTypeStatsRange:
+		return statsQueryRangePath
+	case QueryTypeHits:
+		return hitsQueryPath
+	default:
+		return instantQueryPath
 	}
 }
 
-// queryInstantURL prepare query url for instant query
-func (q *Query) queryTailURL(rawURL string, queryParams string) (string, error) {
-	if rawURL == "" {
-		return "", fmt.Errorf("url can't be blank")
-	}
-	u, err := url.Parse(rawURL)
+// tailTarget prepares the request target for live tailing
+func (q *Query) tailTarget(rawURL string, queryParams string) (vlRequestTarget, error) {
+	target, err := newSettingsTarget(rawURL, queryParams, tailQueryPath)
 	if err != nil {
-		return "", fmt.Errorf("failed to parse datasource url: %s", withoutRequestURL(err))
-	}
-	params, err := url.ParseQuery(queryParams)
-	if err != nil {
-		return "", fmt.Errorf("failed to parse query params: %s", err.Error())
+		return vlRequestTarget{}, err
 	}
 
-	q.addExtraFilters(params)
-
-	q.url = u
-
-	q.url.Path = path.Join(q.url.Path, tailQueryPath)
-	values := q.url.Query()
-
-	for k, vl := range params {
-		for _, v := range vl {
-			values.Add(k, v)
-		}
-	}
+	q.addExtraFilters(target.args)
 
 	q.Expr = utils.ReplaceTemplateVariable(q.Expr, q.IntervalMs, q.TimeRange)
-	values.Set("query", q.Expr)
-
-	q.url.RawQuery = values.Encode()
-	return q.url.String(), nil
+	target.args.Set("query", q.Expr)
+	return target, nil
 }
 
 // addExtraFilters adds the filters of the query next to the filters from the datasource
@@ -165,17 +148,8 @@ func (q *Query) sortDirection() string {
 	}
 }
 
-// queryInstantURL prepare query url for instant query
-func (q *Query) queryInstantURL(queryParams url.Values) string {
-	q.url.Path = path.Join(q.url.Path, instantQueryPath)
-	values := q.url.Query()
-
-	for k, vl := range queryParams {
-		for _, v := range vl {
-			values.Add(k, v)
-		}
-	}
-
+// setInstantQueryArgs sets the args of an instant query
+func (q *Query) setInstantQueryArgs(values url.Values) {
 	if q.MaxLines <= 0 {
 		q.MaxLines = defaultMaxLines
 	}
@@ -196,22 +170,10 @@ func (q *Query) queryInstantURL(queryParams url.Values) string {
 	}
 	values.Set("start", strconv.FormatInt(q.TimeRange.From.UnixNano(), 10))
 	values.Set("end", strconv.FormatInt(q.TimeRange.To.UnixNano(), 10))
-
-	q.url.RawQuery = values.Encode()
-	return q.url.String()
 }
 
-// statsQueryURL prepare query url for querying log stats
-func (q *Query) statsQueryURL(queryParams url.Values) string {
-	q.url.Path = path.Join(q.url.Path, statsQueryPath)
-	values := q.url.Query()
-
-	for k, vl := range queryParams {
-		for _, v := range vl {
-			values.Add(k, v)
-		}
-	}
-
+// setStatsQueryArgs sets the args for querying log stats
+func (q *Query) setStatsQueryArgs(values url.Values) {
 	now := time.Now()
 	if q.TimeRange.From.IsZero() {
 		q.TimeRange.From = now.Add(-time.Minute * 5)
@@ -226,22 +188,10 @@ func (q *Query) statsQueryURL(queryParams url.Values) string {
 	values.Set("start", strconv.FormatInt(q.TimeRange.From.UnixNano(), 10))
 	values.Set("end", strconv.FormatInt(q.TimeRange.To.UnixNano(), 10))
 	values.Set("time", strconv.FormatInt(q.TimeRange.To.UnixNano(), 10))
-
-	q.url.RawQuery = values.Encode()
-	return q.url.String()
 }
 
-// statsQueryRangeURL prepare query url for querying log range stats
-func (q *Query) statsQueryRangeURL(queryParams url.Values, minInterval time.Duration) string {
-	q.url.Path = path.Join(q.url.Path, statsQueryRangePath)
-	values := q.url.Query()
-
-	for k, vl := range queryParams {
-		for _, v := range vl {
-			values.Add(k, v)
-		}
-	}
-
+// setStatsQueryRangeArgs sets the args for querying log range stats
+func (q *Query) setStatsQueryRangeArgs(values url.Values, minInterval time.Duration) {
 	if q.MaxLines <= 0 {
 		q.MaxLines = defaultMaxLines
 	}
@@ -268,22 +218,10 @@ func (q *Query) statsQueryRangeURL(queryParams url.Values, minInterval time.Dura
 	if q.TimezoneOffset != "" {
 		values.Set("offset", q.TimezoneOffset)
 	}
-
-	q.url.RawQuery = values.Encode()
-	return q.url.String()
 }
 
-// hitsQueryURL prepare query url for querying log hits
-func (q *Query) hitsQueryURL(queryParams url.Values, minInterval time.Duration) string {
-	q.url.Path = path.Join(q.url.Path, hitsQueryPath)
-	values := q.url.Query()
-
-	for k, vl := range queryParams {
-		for _, v := range vl {
-			values.Add(k, v)
-		}
-	}
-
+// setHitsQueryArgs sets the args for querying log hits
+func (q *Query) setHitsQueryArgs(values url.Values, minInterval time.Duration) {
 	now := time.Now()
 	if q.TimeRange.From.IsZero() {
 		q.TimeRange.From = now.Add(-time.Minute * 5)
@@ -312,9 +250,6 @@ func (q *Query) hitsQueryURL(queryParams url.Values, minInterval time.Duration) 
 	if q.FieldsLimit > 0 {
 		values.Set("fields_limit", strconv.Itoa(q.FieldsLimit))
 	}
-
-	q.url.RawQuery = values.Encode()
-	return q.url.String()
 }
 
 func (q *Query) addMetadataToMultiFrame(frame *data.Frame) {
