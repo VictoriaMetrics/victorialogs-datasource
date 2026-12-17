@@ -2,6 +2,8 @@
 
 ## tip
 
+* BUGFIX: fix the false `VictoriaLogs version is unknown` warning, the empty list of tenants and the unreadable error messages when a reverse proxy compresses the responses of VictoriaLogs. See [#826](https://github.com/VictoriaMetrics/victorialogs-datasource/issues/826).
+
 ## v0.36.1
 
 * SECURITY: remove the text of the network error from the `Save & test` message and from the version warning of the query editor. That text names the address of VictoriaLogs. A failed request to VictoriaLogs now gives `could not connect to VictoriaLogs`, and a failed version request gives `VictoriaLogs version could not be fetched`. The plugin writes the error text to the Grafana log at the `debug` level. See [pr #816](https://github.com/VictoriaMetrics/victorialogs-datasource/pull/816).

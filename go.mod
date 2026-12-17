@@ -4,6 +4,7 @@ go 1.27.5
 
 require (
 	github.com/VictoriaMetrics/metricsql v0.87.6
+	github.com/andybalholm/brotli v1.3.0
 	github.com/golang/snappy v1.0.0
 	github.com/grafana/grafana-plugin-sdk-go v0.303.3
 	github.com/klauspost/compress v1.20.5

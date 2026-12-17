@@ -184,14 +184,6 @@ func (di *DatasourceInstance) openExport(ctx context.Context, reqURL string) (*h
 	return resp, nil
 }
 
-func exportStatusError(resp *http.Response) error {
-	body, err := readTruncatedErrorBody(resp.Body)
-	if err != nil {
-		return fmt.Errorf("VictoriaLogs returned status %d", resp.StatusCode)
-	}
-	return fmt.Errorf("VictoriaLogs returned status %d: %s", resp.StatusCode, body)
-}
-
 // checkExportFormat fails when VictoriaLogs ignored format=csv, as the releases without the CSV format do
 func checkExportFormat(resp *http.Response, format string) error {
 	if format != exportFormatCSV {
@@ -254,7 +246,7 @@ func (d *Datasource) VLExportLogs(rw http.ResponseWriter, req *http.Request) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		statusErr := exportStatusError(resp)
+		statusErr := vlStatusError(resp)
 		d.logger.Error("VictoriaLogs rejected the logs export", "status", resp.StatusCode)
 		writeError(rw, statusForUpstreamResponse(resp.StatusCode), statusErr)
 		return
