@@ -110,25 +110,17 @@ func parseExportQuery(values url.Values) (exportQuery, error) {
 	}, nil
 }
 
-// url builds the /select/logsql/query URL of the export. It sets no limit: the export returns every matching log
-func (q exportQuery) url(datasourceURL, customQueryParams string) (string, error) {
-	u, err := newURL(datasourceURL, instantQueryPath, false)
+// target builds the /select/logsql/query request of the export. It sets no limit: the export returns every matching log
+func (q exportQuery) target(datasourceURL, customQueryParams string) (vlRequestTarget, error) {
+	target, err := newSettingsTarget(datasourceURL, customQueryParams, instantQueryPath)
 	if err != nil {
-		return "", err
-	}
-	customParams, err := url.ParseQuery(customQueryParams)
-	if err != nil {
-		return "", fmt.Errorf("failed to parse query params: %w", err)
-	}
-	values := u.Query()
-	for name, paramValues := range customParams {
-		for _, value := range paramValues {
-			values.Add(name, value)
-		}
+		return vlRequestTarget{}, err
 	}
 	for _, name := range exportIgnoredParams {
-		values.Del(name)
+		target.settingsArgs.Del(name)
+		target.args.Del(name)
 	}
+	values := target.args
 	timeRange := backend.TimeRange{From: time.UnixMilli(q.StartMs), To: time.UnixMilli(q.EndMs)}
 	values.Set("query", utils.ReplaceTemplateVariable(q.Expr, q.IntervalMs, timeRange))
 	values.Set("start", strconv.FormatInt(timeRange.From.UnixNano(), 10))
@@ -142,8 +134,7 @@ func (q exportQuery) url(datasourceURL, customQueryParams string) (string, error
 	if q.Format == exportFormatCSV {
 		values.Set("format", exportFormatCSV)
 	}
-	u.RawQuery = values.Encode()
-	return u.String(), nil
+	return target, nil
 }
 
 // copyFlushing copies src to dst and flushes dst after every chunk.
@@ -172,12 +163,12 @@ func copyFlushing(dst http.ResponseWriter, src io.Reader) error {
 
 // openExport starts the export request. It does not send the request a second time after an error:
 // VictoriaLogs can still run the first one, and a query without a limit is heavy
-func (di *DatasourceInstance) openExport(ctx context.Context, reqURL string) (*http.Response, error) {
-	req, err := di.newVLRequest(ctx, di.grafanaSettings.HTTPMethod, reqURL)
+func (di *DatasourceInstance) openExport(ctx context.Context, target vlRequestTarget) (*http.Response, error) {
+	req, err := di.newVLRequest(ctx, di.grafanaSettings.HTTPMethod, target)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create new request with context: %w", err)
 	}
-	resp, err := sendWithoutURLInError(di.httpStreamingClient, req)
+	resp, err := sendOnce(di.httpStreamingClient, req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to make http request: %w", err)
 	}
@@ -233,12 +224,12 @@ func (d *Datasource) VLExportLogs(rw http.ResponseWriter, req *http.Request) {
 		writeError(rw, http.StatusInternalServerError, err)
 		return
 	}
-	reqURL, err := query.url(di.settings.URL, di.grafanaSettings.QueryParams)
+	target, err := query.target(di.settings.URL, di.grafanaSettings.QueryParams)
 	if err != nil {
 		writeError(rw, http.StatusBadRequest, err)
 		return
 	}
-	resp, err := di.openExport(ctx, reqURL)
+	resp, err := di.openExport(ctx, target)
 	if err != nil {
 		writeError(rw, statusForFailedUpstreamRequest(err), err)
 		return
@@ -246,7 +237,7 @@ func (d *Datasource) VLExportLogs(rw http.ResponseWriter, req *http.Request) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		statusErr := vlStatusError(resp)
+		statusErr := statusErrorWithBody(resp)
 		d.logger.Error("VictoriaLogs rejected the logs export", "status", resp.StatusCode)
 		writeError(rw, statusForUpstreamResponse(resp.StatusCode), statusErr)
 		return

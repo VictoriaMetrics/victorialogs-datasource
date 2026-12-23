@@ -103,12 +103,12 @@ func fetchVictoriaLogsVersion(ctx context.Context, di *DatasourceInstance) (stri
 	}
 	u.RawQuery = values.Encode()
 
-	req, err := di.newVLRequest(ctx, http.MethodGet, u.String())
+	req, err := di.newVLRequest(ctx, http.MethodGet, newURLTarget(u))
 	if err != nil {
 		return "", fmt.Errorf("could not create request: %w", err)
 	}
 
-	resp, err := sendWithoutURLInError(di.httpClient, req)
+	resp, err := sendOnce(di.httpClient, req)
 	if err != nil {
 		backend.Logger.Debug("VictoriaLogs version: the request failed", "err", err.Error())
 		return "", errVersionFetch

@@ -63,6 +63,7 @@ func TestDatasourceQueryRequest(t *testing.T) {
 		if r.Method != http.MethodPost {
 			t.Fatalf("expected POST method got %s", r.Method)
 		}
+		requireQueryInForm(t, r)
 
 		switch c {
 		case 0:
@@ -139,7 +140,7 @@ func TestDatasourceQueryRequest(t *testing.T) {
 		}
 	}
 
-	expErr(ctx, "failed to make http request: 500")                                                                                                                            // 0
+	expErr(ctx, "returned status 500 (Internal Server Error)")                                                                                                                 // 0
 	expErr(ctx, "error get object from decoded response: value doesn't contain object; it contains number")                                                                    // 1
 	expErr(ctx, "error parse time from _time field: cannot parse acdf: cannot parse duration \"acdf\"")                                                                        // 2
 	expErr(ctx, "error decode response: cannot parse JSON: cannot parse number: unexpected char: \"c\"; unparsed tail: \"cannot parse query []: missing query; context: []\"") // 3
@@ -380,6 +381,7 @@ func TestDatasourceQueryRequestWithRetry(t *testing.T) {
 		if r.Method != http.MethodPost {
 			t.Fatalf("expected POST method got %s", r.Method)
 		}
+		requireQueryInForm(t, r)
 		c++
 		switch c {
 		case 0:
@@ -529,6 +531,7 @@ func TestDatasourceStreamQueryRequest(t *testing.T) {
 		if r.Method != http.MethodPost {
 			t.Fatalf("expected POST method got %s", r.Method)
 		}
+		requireQueryInForm(t, r)
 
 		switch c {
 		case 0:
@@ -608,10 +611,10 @@ func TestDatasourceStreamQueryRequest(t *testing.T) {
 	}
 
 	hiddenResponseErr := "live tailing failed: " + errLiveTailingResponse.Error()
-	expErr(ctx, "live tailing failed: failed to make http request: 500") // 0
-	expErr(ctx, hiddenResponseErr)                                       // 1
-	expErr(ctx, hiddenResponseErr)                                       // 2
-	expErr(ctx, hiddenResponseErr)                                       // 3
+	expErr(ctx, "live tailing failed: VictoriaLogs or a proxy in front of it returned status 500 (Internal Server Error)") // 0
+	expErr(ctx, hiddenResponseErr)                                                                                         // 1
+	expErr(ctx, hiddenResponseErr)                                                                                         // 2
+	expErr(ctx, hiddenResponseErr)                                                                                         // 3
 
 	expErr(ctx, "") // 4
 	dataResponse := func() *data.Frame {
@@ -924,6 +927,7 @@ func TestDatasourceStreamRequestWithRetry(t *testing.T) {
 		if r.Method != http.MethodPost {
 			t.Fatalf("expected POST method got %s", r.Method)
 		}
+		requireQueryInForm(t, r)
 		c++
 		switch c {
 		case 0:

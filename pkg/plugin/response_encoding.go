@@ -47,3 +47,15 @@ func newZstdReader(body io.Reader) (io.ReadCloser, error) {
 	}
 	return decoder.IOReadCloser(), nil
 }
+
+// copyVLResponse sends a successful response of VictoriaLogs to the browser as it is. A compressed body
+// stays compressed, and the Content-Encoding header tells the browser to unpack it
+func copyVLResponse(rw http.ResponseWriter, resp *http.Response) error {
+	rw.Header().Set("Content-Type", resp.Header.Get("Content-Type"))
+	if contentEncoding := resp.Header.Get("Content-Encoding"); contentEncoding != "" {
+		rw.Header().Set("Content-Encoding", contentEncoding)
+	}
+	rw.WriteHeader(http.StatusOK)
+	_, err := io.Copy(rw, resp.Body)
+	return err
+}
