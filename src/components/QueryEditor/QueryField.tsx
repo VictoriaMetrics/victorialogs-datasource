@@ -1,10 +1,13 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 import { QueryEditorProps } from '@grafana/data';
 
 import { VictoriaLogsDatasource } from '../../datasource';
 import { Options, Query } from '../../types';
 import { MonacoQueryFieldWrapper } from '../monaco-query-field/MonacoQueryFieldWrapper';
+import { QueryInputHandle } from '../monaco-query-field/queryInput';
+
+import { QuerySuggestions } from './QuerySuggestions/QuerySuggestions';
 
 export interface QueryFieldProps extends QueryEditorProps<VictoriaLogsDatasource, Query, Options> {
   'data-testid'?: string;
@@ -13,11 +16,14 @@ export interface QueryFieldProps extends QueryEditorProps<VictoriaLogsDatasource
 const QueryField: React.FC<QueryFieldProps> = (
   {
     query,
+    datasource,
     history,
+    data,
     onRunQuery,
     onChange,
     'data-testid': dataTestId
   }) => {
+  const [queryInput, setQueryInput] = useState<QueryInputHandle>();
 
   const onChangeQuery = (value: string) => {
     onChange && onChange({ ...query, expr: value });
@@ -37,7 +43,16 @@ const QueryField: React.FC<QueryFieldProps> = (
             onRunQuery={onRunQuery}
             initialValue={query.expr ?? ''}
             placeholder='Enter a LogsQL query…'
+            onInputReady={setQueryInput}
           />
+          {queryInput && (
+            <QuerySuggestions
+              input={queryInput}
+              datasourceType={datasource.type}
+              history={history}
+              panelData={data}
+            />
+          )}
         </div>
       </div>
     </>
