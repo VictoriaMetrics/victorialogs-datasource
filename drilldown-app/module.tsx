@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 
 import { AppPlugin, rangeUtil, TimeRange } from '@grafana/data';
 import { DataSourcePicker, getDataSourceSrv, locationService, PluginPage } from '@grafana/runtime';
@@ -12,26 +12,29 @@ const QUERY: Query = { refId: 'A', expr: '*', editorMode: QueryEditorMode.Code }
 const noop = () => {};
 
 const DrilldownPage = () => {
-  const [uid, setUid] = useState(() => getDataSourceSrv().getList({ pluginId: PLUGIN_ID })[0]?.uid);
   const [datasource, setDatasource] = useState<VictoriaLogsDatasource>();
   const [range] = useState(() => rangeUtil.convertRawToRange({ from: 'now-15m', to: 'now' }));
 
+  const selectDatasource = useCallback(async (uid: string) => {
+    setDatasource((await getDataSourceSrv().get(uid)) as unknown as VictoriaLogsDatasource);
+  }, []);
+
   useEffect(() => {
-    if (uid) {
-      getDataSourceSrv()
-        .get(uid)
-        .then((ds) => setDatasource(ds as unknown as VictoriaLogsDatasource));
+    const list = getDataSourceSrv().getList({ pluginId: PLUGIN_ID });
+    const initial = list.find((ds) => ds.isDefault) ?? list[0];
+    if (initial) {
+      selectDatasource(initial.uid);
     }
-  }, [uid]);
+  }, [selectDatasource]);
 
   const openInExplore = (query: Query, { raw }: TimeRange) => {
-    const pane = { datasource: uid, queries: [{ ...query, datasource: { type: PLUGIN_ID, uid } }], range: raw };
+    const pane = { datasource: datasource?.uid, queries: [{ ...query, datasource: datasource?.getRef() }], range: raw };
     const panes = JSON.stringify({ drilldown: pane });
     locationService.push(`/explore?${new URLSearchParams({ schemaVersion: '1', panes })}`);
   };
 
   return (
-    <PluginPage actions={<DataSourcePicker pluginId={PLUGIN_ID} current={uid} noDefault onChange={(ds) => setUid(ds.uid)} />}>
+    <PluginPage actions={<DataSourcePicker pluginId={PLUGIN_ID} current={datasource?.uid} noDefault onChange={(ds) => selectDatasource(ds.uid)} />}>
       {datasource && (
         <DrilldownDrawer
           key={datasource.uid}

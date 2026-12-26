@@ -380,7 +380,7 @@ filter chips and hands the finished selection back to the editor.
 ### Drilldown page
 
 The same drilldown is available as a separate page in the Grafana menu. **Go to editor** on this page opens
-the selection and its time range in Explore.
+the selection in Explore. Unlike the drawer, the page also transfers its time range.
 
 The page is a separate plugin, `victoriametrics-logsdrilldown-app`. It is not signed by Grafana yet, so it works only
 in self-hosted Grafana:
@@ -401,6 +401,9 @@ Grafana puts the page under `More apps`. To move it to the `Drilldown` menu, add
 [navigation.app_sections]
 victoriametrics-logsdrilldown-app = drilldown
 ```
+
+Grafana has the `Drilldown` menu since v11.6. In older versions use `explore` instead of `drilldown`, otherwise the page
+disappears from the menu.
 
 With the Grafana [helm chart](https://github.com/grafana-community/helm-charts/tree/main/charts/grafana), add both settings to `values.yaml`:
 
