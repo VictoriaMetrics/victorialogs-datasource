@@ -382,7 +382,18 @@ filter chips and hands the finished selection back to the editor.
 The same drilldown is available as a separate page in the Grafana menu. **Go to editor** on this page opens
 the selection and its time range in Explore.
 
-The page is a separate plugin, `victoriametrics-logsdrilldown-app`. Install it next to this plugin.
+The page is a separate plugin, `victoriametrics-logsdrilldown-app`. It is not signed by Grafana yet, so it works only
+in self-hosted Grafana:
+
+1. Download `victoriametrics-logsdrilldown-app-<version>.zip` from the
+   [releases page](https://github.com/VictoriaMetrics/victorialogs-datasource/releases) and unpack it into the Grafana
+   plugins directory.
+1. Allow it in `grafana.ini` and restart Grafana:
+
+```ini
+[plugins]
+allow_loading_unsigned_plugins = victoriametrics-logsdrilldown-app
+```
 
 Grafana puts the page under `More apps`. To move it to the `Drilldown` menu, add these lines to `grafana.ini`:
 
@@ -391,15 +402,15 @@ Grafana puts the page under `More apps`. To move it to the `Drilldown` menu, add
 victoriametrics-logsdrilldown-app = drilldown
 ```
 
-With the Grafana [helm chart](https://github.com/grafana-community/helm-charts/tree/main/charts/grafana), add them to `values.yaml`:
+With the Grafana [helm chart](https://github.com/grafana-community/helm-charts/tree/main/charts/grafana), add both settings to `values.yaml`:
 
 ```yaml
 grafana.ini:
+  plugins:
+    allow_loading_unsigned_plugins: victoriametrics-logsdrilldown-app
   navigation.app_sections:
     victoriametrics-logsdrilldown-app: drilldown
 ```
-
-If the plugin is not signed, add `victoriametrics-logsdrilldown-app` to `allow_loading_unsigned_plugins` too.
 
 ### Main view
 
