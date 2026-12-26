@@ -16,11 +16,12 @@ services:
       - 3000:3000/tcp
     environment:
       GF_DEFAULT_APP_MODE: development
-      GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS: victoriametrics-logs-datasource
+      GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS: victoriametrics-logs-datasource,victoriametrics-logsdrilldown-app
     volumes:
       - ./provisioning:/etc/grafana/provisioning
       - ./.grafana:/var/lib/grafana
       - ./plugins/victoriametrics-logs-datasource:/var/lib/grafana/plugins/victoriametrics-logs-datasource
+      - ./plugins/victoriametrics-logsdrilldown-app:/var/lib/grafana/plugins/victoriametrics-logsdrilldown-app
     networks:
       - grafana-network
 

@@ -2,6 +2,8 @@
 
 ## tip
 
+* FEATURE: add the `VictoriaLogs Drilldown` page, which opens the drilldown from the Grafana menu without going through Explore. The page is a separate plugin, `victoriametrics-logsdrilldown-app`. See [the docs](https://github.com/VictoriaMetrics/victorialogs-datasource/blob/main/src/README.md#drilldown-page) and [#454](https://github.com/VictoriaMetrics/VictoriaLogs/issues/454).
+
 * BUGFIX: fix the false `VictoriaLogs version is unknown` warning, the empty list of tenants and the unreadable error messages when a reverse proxy compresses the responses of VictoriaLogs. See [#826](https://github.com/VictoriaMetrics/victorialogs-datasource/issues/826).
 
 ## v0.36.1

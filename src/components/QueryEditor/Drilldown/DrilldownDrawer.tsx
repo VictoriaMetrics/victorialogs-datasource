@@ -48,10 +48,14 @@ export interface DrilldownDrawerProps {
   datasource: VictoriaLogsDatasource;
   query: Query;
   range?: TimeRange;
-  onChange: (query: Query) => void;
+  onChange: (query: Query, timeRange: TimeRange) => void;
   onRunQuery: () => void;
   onClose: () => void;
+  /** Renders the drilldown as a part of the page instead of a drawer */
+  asPage?: boolean;
 }
+
+const PageContainer = ({ children }: React.ComponentProps<typeof Drawer>) => <>{children}</>;
 
 /**
  * Drilldown drawer with two views: a main view of per-field breakdown tabs, and a details
@@ -65,7 +69,9 @@ const DrilldownDrawer: React.FC<DrilldownDrawerProps> = ({
   onChange,
   onRunQuery,
   onClose,
+  asPage = false,
 }) => {
+  const Container = asPage ? PageContainer : Drawer;
   // `getDefaultTimeRange()` returns fresh timestamps on every call. Without the memo, the hooks
   // keyed off `range.from` and `range.to` would re-trigger their requests in an infinite loop
   const editorRange = useMemo(() => range ?? getDefaultTimeRange(), [range]);
@@ -179,10 +185,10 @@ const DrilldownDrawer: React.FC<DrilldownDrawerProps> = ({
     // WYSIWYG: the editor gets exactly the query the drawer shows. Its original expression and
     // stream filters are replaced, not merged, because appending the drawer's filters after
     // arbitrary editor pipes (e.g. `| stats`) would change their meaning
-    onChange(drawerQuery);
+    onChange(drawerQuery, timeRange);
     onRunQuery();
     onClose();
-  }, [drawerQuery, onChange, onRunQuery, onClose]);
+  }, [drawerQuery, timeRange, onChange, onRunQuery, onClose]);
 
   const onAddFieldTab = useCallback((field: string) => {
     setFieldTabs((prev) => (prev.includes(field) ? prev : [...prev, field]));
@@ -219,7 +225,7 @@ const DrilldownDrawer: React.FC<DrilldownDrawerProps> = ({
   const namesLoading = fields.loading || streams.loading;
 
   return (
-    <Drawer title='Drilldown' size='lg' onClose={onClose}>
+    <Container title='Drilldown' size='lg' onClose={onClose}>
       <DrilldownTimeZoneContext.Provider value={timeZone}>
         <Stack direction='column' gap={2}>
           <DrilldownFiltersRow
@@ -231,7 +237,7 @@ const DrilldownDrawer: React.FC<DrilldownDrawerProps> = ({
             onApply={onApply}
             timeRange={timeRange}
             zoomToolbar={zoomToolbar}
-            timeRangeChanged={Boolean(zoomRange)}
+            timeRangeChanged={!asPage && Boolean(zoomRange)}
             onAdd={addFilter}
           />
           <LevelFilterRow filters={filters} onFiltersChange={setFilters} />
@@ -314,7 +320,7 @@ const DrilldownDrawer: React.FC<DrilldownDrawerProps> = ({
           )}
         </Stack>
       </DrilldownTimeZoneContext.Provider>
-    </Drawer>
+    </Container>
   );
 };
 

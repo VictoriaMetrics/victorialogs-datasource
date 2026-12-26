@@ -1,0 +1,51 @@
+{
+  "type": "app",
+  "name": "VictoriaLogs Drilldown",
+  "id": "victoriametrics-logsdrilldown-app",
+  "autoEnabled": true,
+  "info": {
+    "description": "Explore the logs of VictoriaLogs without writing LogsQL",
+    "author": {
+      "name": "VictoriaMetrics",
+      "url": "https://victoriametrics.com/"
+    },
+    "keywords": ["logs", "drilldown", "victoriametrics", "victorialogs"],
+    "logos": {
+      "small": "img/logo.svg",
+      "large": "img/logo.svg"
+    },
+    "links": [
+      {
+        "name": "Learn more",
+        "url": "https://docs.victoriametrics.com/victorialogs/integrations/grafana/#drilldown"
+      },
+      {
+        "name": "GitHub Project",
+        "url": "https://github.com/VictoriaMetrics/victorialogs-datasource"
+      }
+    ],
+    "screenshots": [],
+    "version": "%VERSION%",
+    "updated": "%TODAY%"
+  },
+  "includes": [
+    {
+      "type": "page",
+      "name": "VictoriaLogs Drilldown",
+      "path": "/a/victoriametrics-logsdrilldown-app",
+      "action": "datasources:explore",
+      "addToNav": true,
+      "defaultNav": true
+    }
+  ],
+  "dependencies": {
+    "grafanaDependency": ">=10.4.0",
+    "plugins": [
+      {
+        "type": "datasource",
+        "id": "victoriametrics-logs-datasource",
+        "name": "VictoriaLogs"
+      }
+    ]
+  }
+}

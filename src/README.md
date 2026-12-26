@@ -377,6 +377,30 @@ filter chips and hands the finished selection back to the editor.
 > **Note:** for now, the button is available only in the `Code` mode of the Explore query editor. The drawer does not
 > take the current query and always starts from the `*` query over the editor's time range.
 
+### Drilldown page
+
+The same drilldown is available as a separate page in the Grafana menu. **Go to editor** on this page opens
+the selection and its time range in Explore.
+
+The page is a separate plugin, `victoriametrics-logsdrilldown-app`. Install it next to this plugin.
+
+Grafana puts the page under `More apps`. To move it to the `Drilldown` menu, add these lines to `grafana.ini`:
+
+```ini
+[navigation.app_sections]
+victoriametrics-logsdrilldown-app = drilldown
+```
+
+With the Grafana [helm chart](https://github.com/grafana-community/helm-charts/tree/main/charts/grafana), add them to `values.yaml`:
+
+```yaml
+grafana.ini:
+  navigation.app_sections:
+    victoriametrics-logsdrilldown-app: drilldown
+```
+
+If the plugin is not signed, add `victoriametrics-logsdrilldown-app` to `allow_loading_unsigned_plugins` too.
+
 ### Main view
 
 The main view shows one tab per breakdown field:

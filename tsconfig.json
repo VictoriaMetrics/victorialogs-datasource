@@ -2,6 +2,7 @@
   "compilerOptions": {
     "jsx": "react",
     "baseUrl": "/",
+    "rootDir": ".",
     "outDir": "victorialogs-datasource",
     "rootDirs": ["/"],
     "allowJs": true,
@@ -11,6 +12,7 @@
     "incremental": true,
     "tsBuildInfoFile": "./tsconfig.tsbuildinfo"
   },
+  "include": ["./src", "./drilldown-app", "./.config/types"],
   "ts-node": {
     "compilerOptions": {
       "module": "commonjs",

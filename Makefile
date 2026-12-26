@@ -10,6 +10,7 @@ PKG_TAG := $(BUILDINFO_TAG)
 endif
 
 PLUGIN_ID=victoriametrics-logs-datasource
+DRILLDOWN_APP_ID=victoriametrics-logsdrilldown-app
 APP_NAME=victoriametrics_logs_backend_plugin
 
 GO_BUILDINFO = -X 'github.com/grafana/grafana-plugin-sdk-go/build.buildInfoJSON={\"time\":${DATEINFO_TAG},\"id\":\"${PLUGIN_ID}\",\"version\":\"${BUILDINFO_TAG}\",\"branch\":\"${PKG_TAG}\"}'
@@ -32,7 +33,8 @@ frontend-build: frontend-package-base-image
 		--env YARN_CACHE_FOLDER="/$(PLUGIN_ID)/.cache" \
 		--env GRAFANA_ACCESS_POLICY_TOKEN=$$GRAFANA_ACCESS_POLICY_TOKEN \
 		--entrypoint=/bin/bash \
-		frontent-builder-image -c "yarn install --frozen-lockfile && yarn build && yarn sign --distDir plugins/$(PLUGIN_ID)"
+		frontent-builder-image -c "yarn install --frozen-lockfile && yarn build && yarn sign --distDir plugins/$(PLUGIN_ID) && \
+			{ yarn sign --distDir plugins/$(DRILLDOWN_APP_ID) || echo 'WARNING: $(DRILLDOWN_APP_ID) is not signed'; }"
 
 app-via-docker-local:
 	$(eval OS := $(shell docker run $(GO_BUILDER_IMAGE) go env GOOS))
@@ -66,13 +68,13 @@ vl-plugin-build: vl-backend-plugin-build vl-frontend-plugin-build
 
 vl-plugin-pack: vl-plugin-build
 	mkdir -p dist && \
-	$(eval PACKAGE_NAME := $(PLUGIN_ID)-$(PKG_TAG)) \
-	cd plugins/ && \
-	tar -czf ../dist/$(PACKAGE_NAME).tar.gz ./$(PLUGIN_ID) && \
-	zip -q -r ../dist/$(PACKAGE_NAME).zip ./$(PLUGIN_ID) && \
-	cd - && \
-	sha1sum dist/$(PACKAGE_NAME).zip > dist/$(PACKAGE_NAME)_checksums_zip.txt && \
-	sha1sum dist/$(PACKAGE_NAME).tar.gz > dist/$(PACKAGE_NAME)_checksums_tar.gz.txt
+	for id in $(PLUGIN_ID) $(DRILLDOWN_APP_ID); do \
+		name=$$id-$(PKG_TAG) && \
+		tar -C plugins -czf dist/$$name.tar.gz ./$$id && \
+		(cd plugins && zip -q -r ../dist/$$name.zip ./$$id) && \
+		sha1sum dist/$$name.zip > dist/$${name}_checksums_zip.txt && \
+		sha1sum dist/$$name.tar.gz > dist/$${name}_checksums_tar.gz.txt || exit 1; \
+	done
 
 vl-plugin-cleanup:
 	rm -rf ./$(PLUGIN_ID) plugins
@@ -113,6 +115,9 @@ vl-plugin-check: vl-plugin-release plugincheck2
 		-config $(shell pwd)/plugincheck.yaml \
 		-sourceCodeUri file://$(shell pwd)/ \
 		"$(shell pwd)/dist/${PACKAGE_NAME}.zip"
+	$(PLUGINCHECK2) \
+		-config $(shell pwd)/plugincheck.yaml \
+		"$(shell pwd)/dist/$(DRILLDOWN_APP_ID)-$(PKG_TAG).zip"
 
 vl-plugin-vuln-check: plugincheck2
 	scripts/plugin-vuln-check.sh $(PLUGINCHECK2) $(PLUGIN_ID)

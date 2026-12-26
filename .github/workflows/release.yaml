@@ -113,7 +113,7 @@ jobs:
         id: attestation
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
         with:
-          subject-path: dist/victoriametrics-logs-datasource-${{ env.PKG_TAG }}.zip
+          subject-path: dist/*-${{ env.PKG_TAG }}.zip
       - name: Prapare binary cache
         if: ${{ hashFiles('NOTES.md') != '' }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
