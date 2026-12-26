@@ -385,6 +385,7 @@ the selection in Explore. Unlike the drawer, the page also transfers its time ra
 The page is a separate plugin, `victoriametrics-logsdrilldown-app`. It is not signed by Grafana yet, so it works only
 in self-hosted Grafana:
 
+1. Install the VictoriaLogs datasource plugin, `victoriametrics-logs-datasource`, if you don't have it yet.
 1. Download `victoriametrics-logsdrilldown-app-<version>.zip` from the
    [releases page](https://github.com/VictoriaMetrics/victorialogs-datasource/releases) and unpack it into the Grafana
    plugins directory.
