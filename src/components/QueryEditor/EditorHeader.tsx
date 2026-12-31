@@ -60,7 +60,7 @@ export const EditorHeader: React.FC<EditorHeaderProps> = ({
       <Stack direction={'row'} justifyContent={'flex-end'} alignItems={'center'}>
         <LogsQLSyntaxHelp />
         <QueryEditorHelp />
-        {editorMode === QueryEditorMode.Code && app === CoreApp.Explore && (
+        {app === CoreApp.Explore && (
           <DrilldownButton
             datasource={datasource}
             query={query}

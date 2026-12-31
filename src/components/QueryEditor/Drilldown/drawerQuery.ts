@@ -1,4 +1,4 @@
-import { AdHocFilter, Query } from '../../../types';
+import { AdHocFilter, Query, QueryEditorMode } from '../../../types';
 
 import { applyPatternFilters, PatternFilter } from './patterns/patternFilters';
 
@@ -15,4 +15,16 @@ export function buildDrawerQuery(query: Query, filters: AdHocFilter[], patternFi
     adHocFilters: filters.length ? filters : undefined,
     streamFilters: undefined,
   };
+}
+
+/**
+ * Query written back by "Go to editor". Beta Builder renders `templateBuilder` and later
+ * overwrites `expr` from that model, so a builder session is switched to Code. Code shows
+ * the LogsQL the drawer just built; returning to the builder already warns when the two differ.
+ */
+export function queryAppliedToEditor(query: Query, drawerQuery: Query): Query {
+  if (query.editorMode !== QueryEditorMode.Builder) {
+    return drawerQuery;
+  }
+  return { ...drawerQuery, editorMode: QueryEditorMode.Code };
 }
