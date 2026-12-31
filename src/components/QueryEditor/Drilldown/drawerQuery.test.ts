@@ -39,6 +39,7 @@ describe('queryAppliedToEditor', () => {
 
   it('leaves Code mode unchanged', () => {
     const query: Query = { ...editorQuery, editorMode: QueryEditorMode.Code };
-    expect(queryAppliedToEditor(query, drawerQuery)).toBe(drawerQuery);
+    const codeDrawerQuery: Query = { ...drawerQuery, editorMode: QueryEditorMode.Code };
+    expect(queryAppliedToEditor(query, codeDrawerQuery)).toBe(codeDrawerQuery);
   });
 });

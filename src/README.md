@@ -374,7 +374,7 @@ filter chips and hands the finished selection back to the editor.
 
 <img alt="Drilldown button" width="100%" src="https://github.com/VictoriaMetrics/victorialogs-datasource/blob/main/src/img/drilldown_button.png?raw=true">
 
-> **Note:** for now, the button is available only in the `Code` mode of the Explore query editor. The drawer does not
+> **Note:** the button is available in both the `Builder` and `Code` modes of the Explore query editor. The drawer does not
 > take the current query and always starts from the `*` query over the editor's time range.
 
 ### Main view
@@ -424,7 +424,9 @@ Explore time range, and **Go to editor** does not transfer it.
 
 **Go to editor** replaces the editor query with the drawer's selection: the filter chips become the filter
 chips of the query editor, the pattern filters are appended to the query expression, and the query is run.
-The original expression and stream filters of the editor are replaced, not merged.
+The original expression and stream filters of the editor are replaced, not merged. When applying from Builder
+mode, the editor switches to Code mode so the generated LogsQL remains visible and is not overwritten by
+Builder state on the next edit.
 
 <img alt="Query editor after Go to editor" width="100%" src="https://github.com/VictoriaMetrics/victorialogs-datasource/blob/main/src/img/drilldown_go_to_editor.png?raw=true">
 
