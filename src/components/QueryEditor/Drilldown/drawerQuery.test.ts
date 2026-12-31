@@ -1,6 +1,6 @@
-import { AdHocFilter, Query } from '../../../types';
+import { AdHocFilter, Query, QueryEditorMode } from '../../../types';
 
-import { buildDrawerQuery } from './drawerQuery';
+import { buildDrawerQuery, queryAppliedToEditor } from './drawerQuery';
 
 const editorQuery: Query = {
   refId: 'A',
@@ -26,5 +26,19 @@ describe('buildDrawerQuery', () => {
     const result = buildDrawerQuery(editorQuery, [], [{ pattern: 'b', type: 'exclude' }]);
     expect(result.adHocFilters).toBeUndefined();
     expect(result.expr).toBe('* | filter !(pattern_match_full("b"))');
+  });
+});
+
+describe('queryAppliedToEditor', () => {
+  const drawerQuery: Query = { refId: 'A', expr: '*', editorMode: QueryEditorMode.Builder };
+
+  it('switches Beta Builder to Code so the applied LogsQL stays visible', () => {
+    const query: Query = { ...editorQuery, editorMode: QueryEditorMode.Builder };
+    expect(queryAppliedToEditor(query, drawerQuery).editorMode).toBe(QueryEditorMode.Code);
+  });
+
+  it('leaves Code mode unchanged', () => {
+    const query: Query = { ...editorQuery, editorMode: QueryEditorMode.Code };
+    expect(queryAppliedToEditor(query, drawerQuery)).toBe(drawerQuery);
   });
 });
